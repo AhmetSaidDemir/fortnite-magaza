@@ -1,0 +1,227 @@
+// TELEFON SÜRÜMÜ: bilgisayardaki ana sürecin (main.js + src/shop.js) yaptığı işleri burada yapar.
+// Arayüz (app.js) bilgisayardakiyle aynı; window.api'yi bu dosya sağlar.
+// İnternet istekleri Capacitor'ın yerel HTTP'si üzerinden gider (tarayıcı kısıtlamaları olmaz).
+window.IS_MOBILE = true;
+(function () {
+const API = 'https://fortnite-api.com';
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const APP_VERSION = '1.3', APP_CODE = 4;   // her yeni APK'da ikisi de artar (APP_CODE = android versionCode)
+const UPDATE_URL = 'https://raw.githubusercontent.com/AhmetSaidDemir/fortnite-magaza/main/update/version.json';
+const errors = [];   // son hatalar ("Claude ile kontrol et" raporu için)
+function logErr(...a) { errors.push(new Date().toLocaleString('tr-TR') + ' ' + a.join(' ')); if (errors.length > 20) errors.shift(); }
+async function get(url, opts = {}) {
+  const r = await fetch(url, { method: opts.method || 'GET', headers: opts.headers || {}, body: opts.body });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return r.json();
+}
+async function pool(items, n, fn) {
+  let i = 0;
+  await Promise.all(Array.from({ length: n }, async () => { while (i < items.length) { const k = i++; try { await fn(items[k]); } catch (e) {} } }));
+}
+
+// ---- Kayıtlar (telefonda kalır) ----
+const KEY = 'fnmagaza';
+const defaults = { cart: [], watch: [], balance: 0, rewardPct: 20, exact: { rate: null, margin: null }, packs: null, shop: null, history: {} };
+let db = null;
+function load() {
+  if (db) return db;
+  try { db = Object.assign(JSON.parse(JSON.stringify(defaults)), JSON.parse(localStorage.getItem(KEY) || '{}')); }
+  catch (e) { db = JSON.parse(JSON.stringify(defaults)); }
+  return db;
+}
+let st = null;
+function save() { clearTimeout(st); st = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) {} }, 800); }
+
+function shapeEntry(e) {
+  const br = e.brItems || [], tracks = e.tracks || [], ins = e.instruments || [], cars = e.cars || [], lego = e.legoKits || [];
+  const items = [
+    ...br.map(x => ({ id: x.id, kind: 'br', name: x.name, desc: x.description, type: x.type && x.type.displayValue, typeKey: x.type && x.type.value,
+      rarity: x.rarity && x.rarity.displayValue, rarityKey: x.rarity && x.rarity.value, set: x.set && x.set.text, intro: x.introduction && x.introduction.text,
+      img: x.images && (x.images.featured || x.images.icon || x.images.smallIcon), icon: x.images && (x.images.icon || x.images.smallIcon),
+      video: x.showcaseVideo || '', series: x.series && x.series.value, added: x.added })),
+    ...tracks.map(x => ({ id: x.id, kind: 'track', name: x.title, desc: `${x.artist}${x.releaseYear ? ' · ' + x.releaseYear : ''}`, type: 'Jam Track', typeKey: 'track',
+      img: x.albumArt, icon: x.albumArt, artist: x.artist, duration: x.duration, added: x.added })),
+    ...ins.map(x => ({ id: x.id, kind: 'other', name: x.name, desc: x.description, type: x.type && x.type.displayValue, typeKey: 'instrument',
+      rarity: x.rarity && x.rarity.displayValue, img: x.images && (x.images.large || x.images.small), icon: x.images && (x.images.small || x.images.large), added: x.added })),
+    ...cars.map(x => ({ id: x.id, kind: 'other', name: x.name, desc: x.description, type: x.type && x.type.displayValue, typeKey: 'car',
+      rarity: x.rarity && x.rarity.displayValue, img: x.images && (x.images.large || x.images.small), icon: x.images && (x.images.small || x.images.large), added: x.added })),
+    ...lego.map(x => ({ id: x.id, kind: 'other', name: x.name, type: x.type && x.type.displayValue, typeKey: 'lego',
+      img: x.images && (x.images.large || x.images.small), icon: x.images && (x.images.small || x.images.large), added: x.added }))
+  ];
+  const first = items[0] || {};
+  const render = e.newDisplayAsset && e.newDisplayAsset.renderImages && e.newDisplayAsset.renderImages[0];
+  return {
+    offerId: e.offerId,
+    name: (e.bundle && e.bundle.name) || first.name || e.devName,
+    isBundle: !!e.bundle,
+    type: e.bundle ? 'Paket' : (first.type || ''), typeKey: e.bundle ? 'bundle' : (first.typeKey || ''),
+    img: (render && render.image) || (e.bundle && e.bundle.image) || first.img || '',
+    price: e.finalPrice, regular: e.regularPrice,
+    banner: e.banner && e.banner.value || '',
+    inDate: e.inDate, outDate: e.outDate,
+    section: e.layout ? e.layout.name : 'Diğer', sectionIndex: e.layout ? (e.layout.index ?? 999) : 999,
+    sort: e.sortPriority || 0,
+    colors: e.colors || null,
+    giftable: !!e.giftable,
+    items
+  };
+}
+
+
+async function fetchShop() {
+  const j = await get(`${API}/v2/shop?language=tr`);
+  const d = j.data;
+  return { hash: d.hash, date: d.date, at: Date.now(), entries: (d.entries || []).map(shapeEntry).filter(e => e.items.length && e.price > 0) };
+}
+async function fetchHistory(ids) {
+  load();
+  const need = ids.filter(id => !db.history[id] || db.history[id].at < Date.now() - 12 * 3600e3);
+  const groups = []; for (let i = 0; i < need.length; i += 40) groups.push(need.slice(i, i + 40));
+  await pool(groups, 3, async g => {
+    const j = await get(`${API}/v2/cosmetics/br/search/ids?${g.map(id => 'id=' + encodeURIComponent(id)).join('&')}&responseFlags=4&language=tr`);
+    for (const c of j.data || []) db.history[c.id] = { at: Date.now(), dates: (c.shopHistory || []).map(s => s.slice(0, 10)) };
+    for (const id of g) if (!db.history[id]) db.history[id] = { at: Date.now(), dates: [] };
+  });
+  save();
+  return db.history;
+}
+function lastSeen(dates, inDate) {
+  if (!dates || !dates.length) return { prev: null, times: 0 };
+  const start = (inDate || '').slice(0, 10);
+  const before = dates.filter(d => d < start);
+  // Ardışık günler tek "geliş" sayılır
+  let times = 0, last = null;
+  for (const d of dates) { if (!last || (new Date(d) - new Date(last)) > 86400e3 * 1.5) times++; last = d; }
+  return { prev: before.length ? before[before.length - 1] : null, times };
+}
+
+
+async function searchCosmetics(q) {
+  const j = await get(`${API}/v2/cosmetics/br/search/all?name=${encodeURIComponent(q)}&matchMethod=contains&language=tr&searchLanguage=tr`).catch(() => ({ data: [] }));
+  return (j.data || []).slice(0, 60).map(x => ({ id: x.id, name: x.name, type: x.type && x.type.displayValue, rarity: x.rarity && x.rarity.displayValue, img: x.images && (x.images.icon || x.images.smallIcon || x.images.featured) }));
+}
+const PACK_Q = `query searchStoreQuery($keywords:String,$country:String!,$locale:String,$count:Int,$namespace:String){Catalog{searchStore(keywords:$keywords,country:$country,locale:$locale,count:$count,namespace:$namespace){elements{title offerType price(country:$country){totalPrice{discountPrice originalPrice currencyCode}}}}}}`;
+
+async function fetchPacks() {
+  const j = await get('https://store.epicgames.com/graphql', { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://store.epicgames.com', Referer: 'https://store.epicgames.com/' },
+    body: JSON.stringify({ query: PACK_Q, variables: { keywords: 'V-Bucks', country: 'TR', locale: 'tr', count: 40, namespace: 'fn' } }) });
+  const els = (((j.data || {}).Catalog || {}).searchStore || {}).elements || [];
+  const packs = [];
+  for (const e of els) {
+    const m = (e.title || '').match(/^([\d.,]+)\s*V-(Papel|Bucks)$/i); const tp = e.price && e.price.totalPrice;
+    if (!m || !tp || !tp.discountPrice || tp.currencyCode !== 'TRY') continue;
+    packs.push({ vp: Number(m[1].replace(/[.,]/g, '')), price: tp.discountPrice / 100, regular: tp.originalPrice / 100 });
+  }
+  packs.sort((a, b) => a.vp - b.vp);
+  if (!packs.length) throw new Error('VP paketleri bulunamadı');
+  load(); const old = db.packs;
+  const changed = old && JSON.stringify(old.items.map(p => [p.vp, p.price])) !== JSON.stringify(packs.map(p => [p.vp, p.price]));
+  db.packs = { at: Date.now(), items: packs, prev: changed ? old.items : (old && old.prev) || null, changedAt: changed ? Date.now() : (old && old.changedAt) || null };
+  save(); return db.packs;
+}
+function shapeCos(x) {
+  return { id: x.id, name: x.name, desc: x.description, type: x.type && x.type.displayValue, typeKey: x.type && x.type.value,
+    rarity: x.rarity && x.rarity.displayValue, rarityKey: x.rarity && x.rarity.value, series: x.series && x.series.value,
+    set: x.set && x.set.text, intro: x.introduction && x.introduction.text,
+    icon: x.images && (x.images.icon || x.images.smallIcon), img: x.images && (x.images.featured || x.images.icon || x.images.smallIcon),
+    video: x.showcaseVideo || '', added: x.added };
+}
+
+// Bütün kozmetikler büyük (17 bin+): telefonda IndexedDB'de saklanır (localStorage'a sığmaz)
+let cosCache = null;
+function idb() {
+  return new Promise((res, rej) => { const r = indexedDB.open('fnmagaza', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+}
+async function readCos() {
+  try { const d = await idb(); return await new Promise(res => { const q = d.transaction('kv').objectStore('kv').get('cos'); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); }); } catch (e) { return null; }
+}
+async function writeCos(obj) {
+  try { const d = await idb(); d.transaction('kv', 'readwrite').objectStore('kv').put(obj, 'cos'); } catch (e) {}
+}
+async function allCosmetics(force, build) {
+  if (!cosCache) cosCache = await readCos();
+  const stale = !cosCache || Date.now() - cosCache.at > 6 * 3600e3 || (build && cosCache.build !== build);
+  if (!force && !stale) return cosCache;
+  try {
+    const j = await get(`${API}/v2/cosmetics/br?language=tr`);
+    cosCache = { at: Date.now(), build: build || (cosCache && cosCache.build) || null, items: (j.data || []).map(shapeCos) };
+    writeCos(cosCache);
+  } catch (e) { if (!cosCache) throw e; }
+  return cosCache;
+}
+async function newCosmetics() {
+  const j = await get(`${API}/v2/cosmetics/new?language=tr`); const d = j.data || {};
+  return { date: d.date, build: d.build, previousBuild: d.previousBuild, items: ((d.items && d.items.br) || []).map(shapeCos) };
+}
+
+// ---- Mağaza (önbellek + "en son ne zaman geldi") ----
+let running = null, lastError = null; const updatedFns = [];
+async function getData(force) {
+  load();
+  const fresh = db.shop && Date.now() - db.shop.at < 30 * 60e3 && !db.shop.entries.some(e => new Date(e.outDate) < Date.now());
+  if (!force && fresh) return annotate();
+  if (!running) running = (async () => {
+    let s;
+    try { s = await fetchShop(); lastError = null; }
+    catch (e) { logErr('mağaza alınamadı', e.message); if (db.shop) { lastError = e.message; return; } throw e; }   // site çalışmıyorsa kayıttaki mağaza
+    db.shop = s; save();
+    const ids = [...new Set(s.entries.flatMap(e => e.items.filter(i => i.kind === 'br').map(i => i.id)))];
+    await fetchHistory(ids).catch(() => {});
+    updatedFns.forEach(f => f());
+  })().finally(() => { running = null; });
+  await running;
+  return annotate();
+}
+function annotate() {
+  const s = db.shop; if (!s) return null;
+  return { hash: s.hash, at: s.at, entries: s.entries.map(e => {
+    const main = e.items.find(i => i.kind === 'br'); const h = main && db.history[main.id];
+    const ls = h ? lastSeen(h.dates, e.inDate) : { prev: null, times: 0, unknown: true }; if (!main) ls.unknown = true;
+    return Object.assign({}, e, { prev: ls.prev, times: ls.times, unknownHistory: !!ls.unknown });
+  }), stale: lastError };
+}
+
+// ---- Arayüzün kullandığı köprü (bilgisayardaki preload.js ile aynı isimler) ----
+const wrap = fn => async (...a) => { try { return { ok: true, data: await fn(...a) }; } catch (e) { logErr('hata', e.message || String(e)); return { ok: false, error: e.message || String(e) }; } };
+const lists = () => { load(); return { cart: db.cart, watch: db.watch, balance: db.balance, exact: db.exact || { rate: null, margin: null }, rewardPct: db.rewardPct ?? 20 }; };
+const num = x => (x === '' || x == null || isNaN(Number(x)) || Number(x) <= 0) ? null : Number(x);
+window.api = {
+  shop: wrap(force => getData(force)),
+  packs: wrap(async force => { load(); if (!force && db.packs && Date.now() - db.packs.at < 6 * 3600e3) return db.packs; try { return await fetchPacks(); } catch (e) { if (db.packs) return db.packs; throw e; } }),
+  lists: wrap(lists),
+  cartAdd: wrap(item => { load(); if (!db.cart.some(c => c.offerId === item.offerId)) db.cart.push(item); save(); return lists(); }),
+  cartRemove: wrap(id => { load(); db.cart = db.cart.filter(c => c.offerId !== id); save(); return lists(); }),
+  cartClear: wrap(() => { load(); db.cart = []; save(); return lists(); }),
+  balance: wrap(v => { load(); db.balance = Math.max(0, Math.round(Number(v) || 0)); save(); return lists(); }),
+  exact: wrap(v => { load(); db.exact = { rate: num(v.rate), margin: num(v.margin) }; save(); return lists(); }),
+  reward: wrap(v => { load(); const n = Number(v); db.rewardPct = isNaN(n) ? 20 : Math.min(100, Math.max(0, n)); save(); return lists(); }),
+  watchAdd: wrap(item => { load(); if (!db.watch.some(w => w.id === item.id)) db.watch.push(item); save(); return lists(); }),
+  watchRemove: wrap(id => { load(); db.watch = db.watch.filter(w => w.id !== id); save(); return lists(); }),
+  search: wrap(q => searchCosmetics(q)),
+  history: wrap(async id => { await fetchHistory([id]); return db.history[id]; }),
+  cosmetics: wrap(async force => { const n = await newCosmetics().catch(() => null); const c = await allCosmetics(force, n && n.build); return { at: c.at, items: c.items, newIds: n ? n.items.map(i => i.id) : [], build: n && n.build }; }),
+  leaks: wrap(async () => { const n = await newCosmetics(); const hist = await fetchHistory(n.items.map(i => i.id)).catch(() => ({}));
+    for (const i of n.items) { const h = hist[i.id]; i.seen = h ? h.dates.length > 0 : null; i.last = h && h.dates.length ? h.dates[h.dates.length - 1] : null; } return n; }),
+  open: wrap(url => { if (/^https:\/\//.test(url)) window.open(url, '_blank'); }),   // telefonun tarayıcısında / YouTube uygulamasında açılır
+  diagnose: wrap(async () => {
+    const probe = async (url, opts) => { try { const r = await fetch(url, opts); return r.ok ? 'çalışıyor' : 'HTTP ' + r.status; } catch (e) { return 'bağlanamadı'; } };
+    const [shopS, cosS, ggS, epicS] = await Promise.all([probe(`${API}/v2/shop?language=tr`), probe(`${API}/v2/cosmetics/new`), probe('https://fortnite.gg/free-cosmetics'),
+      probe('https://store.epicgames.com/graphql', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"query":"{__typename}"}' })]);
+    load();
+    const report = [`Sürüm: ${APP_VERSION} (Android telefon), ${new Date().toLocaleString('tr-TR')}`,
+      `Kaynaklar: mağaza ${shopS}; kozmetik ${cosS}; Epic VP fiyatları ${epicS}; fortnite.gg ${ggS}`,
+      `Son mağaza kaydı: ${db.shop ? new Date(db.shop.at).toLocaleString('tr-TR') + ', ' + db.shop.entries.length + ' ürün' : 'yok'}; VP fiyatları: ${db.packs ? new Date(db.packs.at).toLocaleString('tr-TR') : 'yok'}`,
+      `Son hatalar:\n${errors.slice(-12).join('\n') || '(yok)'}`].join('\n');
+    const prompt = `Fortnite Mağaza uygulamamın TELEFON sürümünde "Claude ile kontrol et" butonuna bastım. Uygulamayı tara, hata varsa bul, düzeltilmiş yeni APK'yı hazırlayıp gönder.\n` +
+      `Kodun asıl hali, telefon sürümünün paketleme notları ve güncelleme yayınlama adımları GitHub'da: github.com/AhmetSaidDemir/fortnite-magaza (düzeltmeyi oraya yeni sürüm olarak yayınla ki herkesin telefonuna gitsin)\n\nDurum raporu:\n${report}`;
+    try { await navigator.clipboard.writeText(prompt); } catch (e) {}
+    window.open('https://claude.ai/new?q=' + encodeURIComponent(prompt.slice(0, 3500)), '_blank');
+    return { report };
+  }),
+  // Otomatik güncelleme: GitHub'daki version.json'da daha yeni APK varsa şerit çıkar; Güncelle → APK iner, Android "yükle" sorar
+  updateCheck: wrap(async () => { const j = await get(UPDATE_URL + '?t=' + Date.now()); const a = j.android; return a && a.code > APP_CODE ? { version: a.version, notes: a.notes || [], apk: a.apk } : null; }),
+  updateInstall: wrap(async () => { const j = await get(UPDATE_URL + '?t=' + Date.now()); if (j.android && j.android.apk) window.open(j.android.apk, '_blank'); return 'mobile'; }),
+  version: wrap(() => APP_VERSION),
+  onUpdated: fn => updatedFns.push(fn)
+};
+})();

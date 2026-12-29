@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Fortnite Mağaza</string>
+    <string name="title_activity_main">Fortnite Mağaza</string>
+    <string name="package_name">com.ahmet.fnmagaza</string>
+    <string name="custom_url_scheme">com.ahmet.fnmagaza</string>
+</resources>

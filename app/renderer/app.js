@@ -1,0 +1,550 @@
+// ARAYÜZ: mağaza, ürün detayı (foto/video), sepet (VP + TL hesabı), takip listesi, VP fiyatları
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmtVP = n => Number(n || 0).toLocaleString('tr-TR');
+const fmtTL = n => '₺' + Number(n || 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmtDate = d => new Date(d).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' });
+const daysAgo = d => Math.round((Date.now() - new Date(d + 'T00:00:00Z')) / 86400e3);
+
+let shop = null, lists = { cart: [], watch: [], balance: 0 }, packs = null;
+
+function toast(msg, bad) {
+  const t = $('toast'); t.textContent = msg; t.className = 'toast show' + (bad ? ' bad' : '');
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.className = 'toast', bad ? 4000 : 1800);
+}
+function left(out) {             // mağazadan çıkmaya kalan süre
+  const ms = new Date(out) - Date.now(); if (ms <= 0) return 'çıktı';
+  const d = Math.floor(ms / 86400e3), h = Math.floor(ms % 86400e3 / 3600e3), m = Math.floor(ms % 3600e3 / 60e3);
+  return d ? `${d}g ${h}s kaldı` : h ? `${h}s ${m}dk kaldı` : `${m}dk kaldı`;
+}
+function seenText(e) {
+  if (e.unknownHistory) return { t: '', cls: '' };
+  if (!e.prev) return { t: 'İlk kez mağazada!', cls: 'new' };
+  const n = daysAgo(e.prev);
+  return { t: `Son geliş: ${n} gün önce`, cls: '' };
+}
+const inCart = id => lists.cart.some(c => c.offerId === id);
+const watched = id => lists.watch.some(w => w.id === id);
+const mainItem = e => e.items.find(i => i.kind === 'br') || e.items[0];
+
+// ---- Sekmeler ----
+const VIEWS = { shop: 'vShop', cos: 'vCos', leaks: 'vLeaks', free: 'vFree', cart: 'vCart', watch: 'vWatch', packs: 'vPacks' };
+function go(v) {
+  document.querySelector('.main').scrollTop = 0; window.scrollTo(0, 0);
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.view === v));
+  for (const [k, id] of Object.entries(VIEWS)) $(id).classList.toggle('hidden', k !== v);
+  if (v === 'cart') renderCart();
+  if (v === 'watch') renderWatch();
+  if (v === 'packs') renderPacks();
+  if (v === 'cos') loadCos();
+  if (v === 'leaks') { if (!$('leakGG').classList.contains('hidden')) loadGGLeaks(); else loadLeaks(); }
+  if (v === 'free') loadFree();
+}
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => go(b.dataset.view));
+
+// ---- Mağaza ----
+async function loadShop(force) {
+  $('shopMsg').textContent = 'Mağaza yükleniyor…'; $('shopMsg').classList.remove('hidden');
+  const r = await api.shop(force);
+  if (!r.ok || !r.data) { $('shopMsg').textContent = 'Mağaza alınamadı: ' + (r.error || 'bilinmeyen hata') + ' (internetini kontrol edip ⟳ tuşuna bas)'; return; }
+  shop = r.data;
+  // Kaynak site çalışmıyorsa: son kaydedilen mağaza gösterilir, üstte uyarı çıkar, 5 dakikada bir tekrar denenir
+  const sn = $('staleNote');
+  if (shop.stale) {
+    sn.innerHTML = `⚠️ Mağaza verisinin geldiği site (fortnite-api.com) şu an çalışmıyor. <b>${new Date(shop.at).toLocaleString('tr-TR')}</b> tarihli kayıt gösteriliyor, 5 dakikada bir tekrar deneniyor.`;
+    sn.classList.remove('hidden');
+    clearTimeout(loadShop.retry); loadShop.retry = setTimeout(() => loadShop(true), 5 * 60e3);
+  } else sn.classList.add('hidden');
+  const types = [...new Set(shop.entries.map(e => e.type).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'tr'));
+  const cur = $('typeSel').value;
+  $('typeSel').innerHTML = '<option value="">Tüm türler</option>' + types.map(t => `<option ${t === cur ? 'selected' : ''}>${esc(t)}</option>`).join('');
+  renderShop(); renderCounts();
+}
+api.onUpdated(() => loadShop(false));
+
+function filtered() {
+  const q = $('q').value.trim().toLocaleLowerCase('tr'), type = $('typeSel').value, onlyNew = $('newChk').checked;
+  return shop.entries.filter(e => {
+    if (type && e.type !== type) return false;
+    if (onlyNew && (e.prev || e.unknownHistory)) return false;
+    if (q && !(e.name + ' ' + e.items.map(i => i.name).join(' ')).toLocaleLowerCase('tr').includes(q)) return false;
+    return true;
+  });
+}
+
+function card(e) {
+  const el = document.createElement('div'); el.className = 'card';
+  if (e.colors) { el.style.setProperty('--c1', '#' + e.colors.color1.slice(0, 6)); el.style.setProperty('--c2', '#' + (e.colors.color3 || e.colors.color2).slice(0, 6)); }
+  const s = seenText(e); const m = mainItem(e);
+  el.innerHTML = `
+    <div class="pic">${e.img ? `<img loading="lazy" src="${esc(e.img)}">` : ''}
+      ${e.banner ? `<div class="banner">${esc(e.banner)}</div>` : ''}
+      <div class="acts"><button class="c ${inCart(e.offerId) ? 'on' : ''}" title="Sepete ekle / çıkar">🛒</button>
+        ${m && m.kind === 'br' ? `<button class="w ${watched(m.id) ? 'on' : ''}" title="Takip et">🔔</button>` : ''}</div>
+      ${e.items.some(i => i.video) ? '<span class="vid">▶ video</span>' : ''}</div>
+    <div class="info"><div class="name">${esc(e.name)}</div><div class="type">${esc(e.type)}${e.isBundle ? ` · ${e.items.length} parça` : ''}</div>
+      <div class="row"><span class="price vp">${fmtVP(e.price)}${e.regular > e.price ? `<s>${fmtVP(e.regular)}</s>` : ''}</span><span class="left">${left(e.outDate)}</span></div>
+      <div class="seen ${s.cls}">${esc(s.t)}</div></div>`;
+  el.onclick = () => openDetail(e);
+  el.querySelector('.c').onclick = ev => { ev.stopPropagation(); toggleCart(e).then(() => ev.target.classList.toggle('on', inCart(e.offerId))); };
+  const w = el.querySelector('.w'); if (w) w.onclick = ev => { ev.stopPropagation(); toggleWatch(m).then(() => ev.target.classList.toggle('on', watched(m.id))); };
+  return el;
+}
+
+function renderShop() {
+  if (!shop) return;
+  const list = filtered(); const box = $('shopList'); box.innerHTML = '';
+  $('shopMsg').classList.toggle('hidden', !!list.length); $('shopMsg').textContent = 'Bu filtreyle ürün yok.';
+  $('shopInfo').textContent = `${list.length} ürün`;
+  const sort = $('sortSel').value;
+  if (sort !== 'shop') {
+    const f = { newest: (a, b) => new Date(b.inDate) - new Date(a.inDate) || a.sectionIndex - b.sectionIndex || b.sort - a.sort,
+      priceAsc: (a, b) => a.price - b.price, priceDesc: (a, b) => b.price - a.price,
+      oldest: (a, b) => (a.prev || '9999').localeCompare(b.prev || '9999'), ending: (a, b) => new Date(a.outDate) - new Date(b.outDate) }[sort];
+    const g = document.createElement('div'); g.className = 'grid'; list.slice().sort(f).forEach(e => g.appendChild(card(e))); box.appendChild(g);
+    return;
+  }
+  // Mağaza sırası: Fortnite'taki bölümlere göre gruplu
+  const secs = new Map();
+  for (const e of list.slice().sort((a, b) => a.sectionIndex - b.sectionIndex || b.sort - a.sort)) {
+    if (!secs.has(e.section)) secs.set(e.section, []); secs.get(e.section).push(e);
+  }
+  for (const [name, es] of secs) {
+    const s = document.createElement('div'); s.className = 'section';
+    s.innerHTML = `<h3>${esc(name)}</h3>`; const g = document.createElement('div'); g.className = 'grid';
+    es.forEach(e => g.appendChild(card(e))); s.appendChild(g); box.appendChild(s);
+  }
+}
+['q', 'typeSel', 'sortSel', 'newChk'].forEach(id => $(id).addEventListener(id === 'q' ? 'input' : 'change', renderShop));
+$('refreshBtn').onclick = () => { loadShop(true); loadPacks(true); };
+
+// Bir sonraki mağaza yenilenmesi: her gün 00:00 UTC (TR 03:00)
+function tickRotate() {
+  const n = new Date(); const next = Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), n.getUTCDate() + 1);
+  const ms = next - n; const h = Math.floor(ms / 3600e3), m = Math.floor(ms % 3600e3 / 60e3);
+  $('rotate').textContent = `Yeni mağaza: ${h}s ${m}dk`;
+  if (ms < 60e3) setTimeout(() => loadShop(true), 90e3);
+}
+setInterval(tickRotate, 30e3); tickRotate();
+setInterval(() => { if (!$('vShop').classList.contains('hidden') && shop) renderShop(); }, 5 * 60e3);   // geri sayımlar tazelensin
+
+// ---- Detay ----
+async function openDetail(e) {
+  const m = mainItem(e); const s = seenText(e);
+  const vids = e.items.filter(i => i.video);
+  const body = $('mBody');
+  body.innerHTML = `
+    <div class="det">
+      <div>
+        <div class="mtabs">${vids.length ? `<button data-m="img" class="on">Görsel</button>${vids.map((v, i) => `<button data-m="v${i}">▶ ${vids.length > 1 ? esc(v.name) : 'Video'}</button>`).join('')}` : ''}</div>
+        <div class="media" id="media"><img src="${esc(e.img)}"></div>
+        ${vids.length ? '<p class="muted">Videolar sesli: dansların müziği de videoda. Açılmazsa <a href="#" id="ytOut">YouTube\'da aç</a>.</p>' : ''}
+      </div>
+      <div>
+        <h2>${esc(e.name)}</h2>
+        <div class="muted">${esc(e.type)}${m && m.rarity ? ' · ' + esc(m.rarity) : ''}${m && m.set ? ' · ' + esc(m.set) : ''}</div>
+        ${m && m.desc && !e.isBundle ? `<div class="desc">${esc(m.desc)}</div>` : ''}
+        <div class="kv">
+          <b>Fiyat</b><span class="price vp">${fmtVP(e.price)} V-Papel${e.regular > e.price ? `<s>${fmtVP(e.regular)}</s>` : ''}</span>
+          ${e.banner ? `<b>Etiket</b><span>${esc(e.banner)}</span>` : ''}
+          <b>Mağazada</b><span>${fmtDate(e.inDate)} → ${fmtDate(e.outDate)} <span class="left">(${left(e.outDate)})</span></span>
+          <b>Son geliş</b><span id="seenLine">${e.unknownHistory ? 'Bilinmiyor' : e.prev ? `${fmtDate(e.prev)} (${daysAgo(e.prev)} gün önce)` : '<span class="seen new">İlk kez mağazada!</span>'}</span>
+          ${!e.unknownHistory ? `<b>Kaç kez geldi</b><span>${e.times || 1}</span>` : ''}
+          ${m && m.intro ? `<b>Çıkış</b><span>${esc(m.intro)}</span>` : ''}
+          ${m && m.added ? `<b>Oyuna eklendi</b><span>${fmtDate(m.added)}</span>` : ''}
+          <b>Hediye edilebilir</b><span>${e.giftable ? 'Evet' : 'Hayır'}</span>
+        </div>
+        <div class="btns"><button id="mCart" class="primary">${inCart(e.offerId) ? '✓ Sepette (çıkar)' : '🛒 Sepete ekle'}</button>
+          ${m && m.kind === 'br' && !e.isBundle ? `<button id="mWatch">${watched(m.id) ? '🔔 Takipte (bırak)' : '🔔 Takip et'}</button>` : ''}</div>
+        ${e.items.length > 1 || e.isBundle ? `<div class="muted">İçindekiler</div><div class="items">${e.items.map((i, k) => `
+          <div class="it"><img src="${esc(i.icon || i.img)}" data-k="${k}"><div class="t"><div>${esc(i.name)}</div><div>${esc(i.type || '')}${i.rarity ? ' · ' + esc(i.rarity) : ''}</div></div>
+          ${i.kind === 'br' ? `<button data-w="${k}" class="${watched(i.id) ? 'on' : ''}">🔔</button>` : ''}</div>`).join('')}</div>` : ''}
+      </div>
+    </div>`;
+  $('modal').classList.remove('hidden');
+  const media = $('media');
+  body.querySelectorAll('.mtabs button').forEach(b => b.onclick = () => {
+    body.querySelectorAll('.mtabs button').forEach(x => x.classList.toggle('on', x === b));
+    if (b.dataset.m === 'img') media.innerHTML = `<img src="${esc(e.img)}">`;
+    else { const v = vids[Number(b.dataset.m.slice(1))]; media.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(v.video)}?autoplay=1&rel=0" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe>`; media.dataset.vid = v.video; }
+  });
+  const yt = $('ytOut'); if (yt) yt.onclick = ev => { ev.preventDefault(); api.open('https://www.youtube.com/watch?v=' + (media.dataset.vid || vids[0].video)); };
+  $('mCart').onclick = async () => { await toggleCart(e); $('mCart').textContent = inCart(e.offerId) ? '✓ Sepette (çıkar)' : '🛒 Sepete ekle'; renderShop(); };
+  const mw = $('mWatch'); if (mw) mw.onclick = async () => { await toggleWatch(m); mw.textContent = watched(m.id) ? '🔔 Takipte (bırak)' : '🔔 Takip et'; renderShop(); };
+  body.querySelectorAll('[data-w]').forEach(b => b.onclick = async () => { const i = e.items[Number(b.dataset.w)]; await toggleWatch(i); b.classList.toggle('on', watched(i.id)); });
+  body.querySelectorAll('.it img').forEach(img => img.onclick = () => { const i = e.items[Number(img.dataset.k)]; media.innerHTML = `<img src="${esc(i.img || i.icon)}">`; });
+}
+function closeModal() { $('modal').classList.add('hidden'); $('mBody').innerHTML = ''; }   // video da durur
+$('mClose').onclick = closeModal;
+$('modal').onclick = e => { if (e.target === $('modal')) closeModal(); };
+addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+
+// ---- Sepet ve takip işlemleri ----
+async function toggleCart(e) {
+  const r = inCart(e.offerId) ? await api.cartRemove(e.offerId)
+    : await api.cartAdd({ offerId: e.offerId, name: e.name, img: e.img, price: e.price, type: e.type, outDate: e.outDate, ids: e.items.map(i => i.id) });
+  if (r.ok) { lists = r.data; renderCounts(); toast(inCart(e.offerId) ? `${e.name} sepete eklendi` : `${e.name} sepetten çıkarıldı`); }
+}
+async function toggleWatch(i) {
+  const r = watched(i.id) ? await api.watchRemove(i.id) : await api.watchAdd({ id: i.id, name: i.name, img: i.icon || i.img, type: i.type });
+  if (r.ok) { lists = r.data; renderCounts(); toast(watched(i.id) ? `${i.name} takibe alındı` : `${i.name} takipten çıkarıldı`); }
+}
+function renderCounts() {
+  $('cartCount').textContent = lists.cart.length; const inShop = shop ? lists.watch.filter(w => shop.entries.some(e => e.items.some(i => i.id === w.id))).length : 0;
+  $('watchCount').textContent = lists.watch.length;
+  $('watchCount').style.background = inShop ? 'var(--green)' : ''; $('watchCount').style.color = inShop ? '#062a12' : '';
+  $('watchCount').title = inShop ? `${inShop} tanesi şu an mağazada` : '';
+  if (document.activeElement !== $('balanceTop')) $('balanceTop').value = lists.balance || 0;
+}
+
+// Mevcut VP: üst çubukta ve sepette aynı değer
+async function setBalance(v) {
+  const r = await api.balance(v); if (r.ok) { lists = r.data; renderCounts(); if (!$('vCart').classList.contains('hidden')) renderCart(true); }
+}
+$('balanceTop').addEventListener('change', () => setBalance($('balanceTop').value));
+
+// ---- Sepet ----
+// Oyun içi "tam miktar" (Exact Amount) teklifi: eksik VP'yi tam olarak alırsın.
+// Mantık (Epic'in Mart 2026 kuralı): altında kalan en büyük paketin fiyatı + kalan VP için her 50 VP'ye sabit ücret;
+// ama hiçbir zaman bir üst paketten (küçük bir indirimle) fazla değil. En fazla 4.500 VP.
+// TL ücretleri oyunda ölçüldü (29.12.2026, 800 VP paketi ₺230 iken): 50 VP = ₺25,50, tavan indirimi = ₺13
+// (200 VP = ₺102, 600 VP = ₺217 tavanlı, 900 VP = 800'lük paket + ₺51 = ₺281). Zam gelirse bu rakamlar
+// 800'lük paketin yeni fiyatıyla aynı oranda büyütülür (kesin değil, tahmin). Ayarlardan elle de girilebilir.
+const EXACT_MAX = 4500, MEASURED = { p800: 230, rate: 25.5, margin: 13 };
+function exactRates() {
+  const p800 = packs && packs.items.find(p => p.vp === 800);
+  const k = p800 ? p800.price / MEASURED.p800 : 1;
+  const ex = lists.exact || {};
+  const round = x => Math.round(x * 100) / 100;
+  return { rate: ex.rate || round(MEASURED.rate * k), margin: ex.margin != null ? ex.margin : round(MEASURED.margin * k),
+    guessed: !ex.rate && Math.abs(k - 1) > 0.001 };   // fiyat ölçülenle aynıysa kesin, zam olduysa tahmini
+}
+function exactCost(n) {          // n: 50'nin katı, 1..4500
+  const r = exactRates(); if (!r.rate || n <= 0 || n > EXACT_MAX) return null;
+  const sorted = packs.items.slice().sort((a, b) => a.vp - b.vp);
+  const under = sorted.filter(p => p.vp <= n).pop(), over = sorted.find(p => p.vp > n);
+  if (under && under.vp === n) return { cost: under.price, base: under, rest: 0 };
+  let cost = (under ? under.price : 0) + Math.ceil((n - (under ? under.vp : 0)) / 50) * r.rate, capped = false;
+  if (over && over.price - r.margin < cost) { cost = over.price - r.margin; capped = true; }
+  return { cost, base: under || null, rest: n - (under ? under.vp : 0), capped };
+}
+// Eksik VP için en ucuz yol: sadece paketler ya da paketler + tam miktar (aynı paketten birkaç tane dahil)
+function cheapest(need) {
+  if (!packs || !packs.items.length || need <= 0) return null;
+  const U = 50, N = Math.ceil(need / U), items = packs.items.map(p => ({ u: Math.round(p.vp / U), p }));
+  const maxU = N + Math.max(...items.map(i => i.u));
+  const cost = new Array(maxU + 1).fill(Infinity), pick = new Array(maxU + 1).fill(-1); cost[0] = 0;
+  for (let v = 1; v <= maxU; v++) items.forEach((it, k) => { if (it.u <= v && cost[v - it.u] + it.p.price < cost[v]) { cost[v] = cost[v - it.u] + it.p.price; pick[v] = k; } });
+  const usedOf = v => { const u = {}; for (let x = v; x > 0; x -= items[pick[x]].u) { const vp = items[pick[x]].p.vp; u[vp] = (u[vp] || 0) + 1; } return u; };
+  let best = null;
+  for (let v = N; v <= maxU; v++) if (cost[v] < Infinity && (!best || cost[v] < best.total)) best = { total: cost[v], vp: v * U, packsVP: v };
+  for (let v = N - 1; v >= 0; v--) {   // v kadarını paketle, kalanını tam miktarla (eşitlikte büyük paket tercih edilir)
+    if (cost[v] === Infinity) continue;
+    const ex = exactCost((N - v) * U); if (!ex) continue;
+    const t = cost[v] + ex.cost;
+    if (!best || t < best.total - 0.001) best = { total: t, vp: N * U, packsVP: v, exact: ex, exactVP: (N - v) * U };
+  }
+  if (!best) return null;
+  best.used = usedOf(best.packsVP);
+  return best;
+}
+function renderCart(keepFocus) {
+  const box = $('cartList'); const live = new Set(shop ? shop.entries.map(e => e.offerId) : []);
+  box.innerHTML = lists.cart.length ? '' : '<div class="msg">Sepet boş. Mağazada beğendiklerinin üstündeki 🛒 tuşuna bas.</div>';
+  for (const c of lists.cart) {
+    const ok = live.has(c.offerId) && new Date(c.outDate) > Date.now();
+    const row = document.createElement('div'); row.className = 'crow';
+    row.innerHTML = `<img src="${esc(c.img)}"><div class="t"><div class="n">${esc(c.name)}</div>
+      <div class="s ${ok ? '' : 'bad'}">${esc(c.type || '')} · ${ok ? left(c.outDate) : 'Mağazadan çıktı (toplama katılmaz)'}</div></div>
+      <span class="price vp">${fmtVP(c.price)}</span><button class="ghost small">✕</button>`;
+    row.querySelector('button').onclick = async () => { const r = await api.cartRemove(c.offerId); if (r.ok) { lists = r.data; renderCounts(); renderCart(); renderShop(); } };
+    row.querySelector('img').onclick = () => { const e = shop && shop.entries.find(x => x.offerId === c.offerId); if (e) openDetail(e); };
+    box.appendChild(row);
+  }
+  const total = lists.cart.filter(c => live.has(c.offerId) && new Date(c.outDate) > Date.now()).reduce((s, c) => s + c.price, 0);
+  const bal = lists.balance || 0, need = Math.max(0, total - bal);
+  const best = cheapest(need);
+  const rate = packs ? Math.min(...packs.items.map(p => p.price / p.vp)) : null;
+  const sum = $('cartSum');
+  const focused = keepFocus && document.activeElement && document.activeElement.id === 'balanceCart';
+  sum.innerHTML = `
+    <div class="line"><span>Sepet toplamı</span><span class="big vp">${fmtVP(total)}</span></div>
+    <div class="line"><span>Mevcut VP</span><input id="balanceCart" type="number" min="0" step="100" value="${bal}"></div>
+    <hr>
+    <div class="line"><span>Eksik VP</span><span class="big vp">${fmtVP(need)}</span></div>
+    ${need === 0 ? `<div class="tl">${total ? 'VP\'n yetiyor 🎉' : ''}</div>${total ? `<div class="muted">Alışverişten sonra ${fmtVP(bal - total)} VP kalır.</div>` : ''}` : best ? `
+      <div class="line"><span>Tutar</span><span class="big">${fmtTL(best.total)}</span></div>
+      <div class="line"><span>İade (%${fmtVP(lists.rewardPct ?? 20)} Epic Ödülleri)</span><span class="refund">−${fmtTL(best.total * (lists.rewardPct ?? 20) / 100)}</span></div>
+      <div class="line"><span>Son tutar</span><span class="tl">${fmtTL(best.total * (1 - (lists.rewardPct ?? 20) / 100))}</span></div>
+      <hr><div class="muted">Nasıl alınır:</div>
+      <div class="combo">${Object.entries(best.used).sort((a, b) => b[0] - a[0]).map(([vp, n]) => { const p = packs.items.find(x => x.vp === Number(vp)); return `<div class="line"><span>${n} × ${fmtVP(vp)} VP paketi</span><span>${fmtTL(p.price * n)}</span></div>`; }).join('')}
+        ${best.exact ? `<div class="line"><span>Üstünü tamamlama: ${fmtVP(best.exactVP)} VP (oyun içi tam miktar)</span><span>${fmtTL(best.exact.cost)}${exactRates().guessed ? '*' : ''}</span></div>` : ''}</div>
+      <div class="muted">Paketler, aynı paketten birkaç tane ve oyun içi tam miktar teklifi denendi, bu en ucuzu.</div>
+      ${best.vp > need ? `<div class="muted">Alışverişten sonra ${fmtVP(best.vp - need)} VP artar.</div>` : ''}
+      ${best.exact && exactRates().guessed ? '<div class="muted">* Zamdan sonra tam miktar ücreti orantılı tahmin edildi. Oyundaki yeni rakamı "VP fiyatları" sekmesinden girebilirsin.</div>' : ''}
+` : '<div class="muted">VP fiyatları alınamadı.</div>'}
+    ${packs ? `<div class="muted">Fiyatlar: ${new Date(packs.at).toLocaleString('tr-TR')} itibarıyla Epic Games Store</div>` : ''}`;
+  const bi = $('balanceCart');
+  bi.addEventListener('change', () => setBalance(bi.value));
+  if (focused) bi.focus();
+}
+$('cartClear').onclick = async () => { if (!lists.cart.length || !confirm('Sepet boşaltılsın mı?')) return; const r = await api.cartClear(); if (r.ok) { lists = r.data; renderCounts(); renderCart(); renderShop(); } };
+
+// ---- Takip ----
+function renderWatch() {
+  const box = $('watchList'); box.innerHTML = '';
+  if (!lists.watch.length) box.innerHTML = '<div class="msg">Takip listen boş. Mağazada 🔔 tuşuna bas ya da yukarıdan ara.</div>';
+  const inS = w => shop && shop.entries.some(x => x.items.some(i => i.id === w.id));
+  for (const w of lists.watch.slice().sort((a, b) => inS(b) - inS(a))) {
+    const e = shop && shop.entries.find(x => x.items.some(i => i.id === w.id));
+    const el = document.createElement('div'); el.className = 'wcard';
+    el.innerHTML = `<img src="${esc(w.img)}"><div class="info"><div class="name"><b>${esc(w.name)}</b></div><div class="muted">${esc(w.type || '')}</div>
+      <div class="st ${e ? 'in' : ''}">${e ? `Şu an mağazada! ${fmtVP(e.price)} VP · ${left(e.outDate)}` : 'Son geliş: bakılıyor…'}</div><button class="ghost">Takipten çıkar</button></div>`;
+    el.querySelector('button').onclick = async () => { const r = await api.watchRemove(w.id); if (r.ok) { lists = r.data; renderCounts(); renderWatch(); renderShop(); } };
+    if (e) el.querySelector('img').onclick = () => openDetail(e);
+    else api.history(w.id).then(r => {
+      const d = r.ok && r.data && r.data.dates; const st = el.querySelector('.st');
+      st.textContent = d && d.length ? `Son geliş: ${fmtDate(d[d.length - 1])} (${daysAgo(d[d.length - 1])} gün önce)` : 'Mağazaya hiç gelmemiş ya da bilinmiyor';
+    });
+    box.appendChild(el);
+  }
+}
+let wt = null;
+$('wq').oninput = () => {
+  clearTimeout(wt); const q = $('wq').value.trim();
+  if (q.length < 3) { $('wResults').innerHTML = ''; return; }
+  wt = setTimeout(async () => {
+    const r = await api.search(q); if (!r.ok || $('wq').value.trim() !== q) return;
+    $('wResults').innerHTML = r.data.length ? '' : '<div class="muted">Sonuç yok.</div>';
+    for (const c of r.data) {
+      const el = document.createElement('div'); el.className = 'wcard';
+      el.innerHTML = `<img src="${esc(c.img)}"><div class="info"><b>${esc(c.name)}</b><div class="muted">${esc(c.type || '')}</div><button class="${watched(c.id) ? '' : 'primary'}">${watched(c.id) ? 'Takipte' : '🔔 Takibe al'}</button></div>`;
+      el.querySelector('button').onclick = async () => { if (!watched(c.id)) { await toggleWatch({ id: c.id, name: c.name, icon: c.img, type: c.type }); el.querySelector('button').textContent = 'Takipte'; el.querySelector('button').className = ''; renderWatch(); } };
+      $('wResults').appendChild(el);
+    }
+  }, 400);
+};
+
+// ---- VP fiyatları ----
+async function loadPacks(force) {
+  const r = await api.packs(force);
+  if (r.ok) { packs = r.data; if (!$('vPacks').classList.contains('hidden')) renderPacks(); if (!$('vCart').classList.contains('hidden')) renderCart(); }
+}
+function renderPacks() {
+  const box = $('packsBox');
+  if (!packs) { box.innerHTML = '<div class="msg">Fiyatlar alınamadı. İnternetini kontrol edip ⟳ tuşuna bas.</div>'; return; }
+  const prev = packs.prev ? Object.fromEntries(packs.prev.map(p => [p.vp, p.price])) : {};
+  box.innerHTML = `<table class="ptable"><tr><th>Paket</th><th>Fiyat</th><th>100 VP başına</th>${packs.prev ? '<th>Önceki fiyat</th>' : ''}</tr>
+    ${packs.items.map(p => `<tr><td class="vp">${fmtVP(p.vp)} V-Papel</td><td><b>${fmtTL(p.price)}</b></td><td>${fmtTL(p.price / p.vp * 100)}</td>
+      ${packs.prev ? `<td>${prev[p.vp] && prev[p.vp] !== p.price ? `${fmtTL(prev[p.vp])} (${p.price > prev[p.vp] ? '+' : ''}${Math.round((p.price / prev[p.vp] - 1) * 100)}%)` : '—'}</td>` : ''}</tr>`).join('')}</table>
+    ${packs.changedAt ? `<div class="change">Fiyatlar ${new Date(packs.changedAt).toLocaleDateString('tr-TR')} tarihinde değişti.</div>` : ''}
+    <p class="muted">Son kontrol: ${new Date(packs.at).toLocaleString('tr-TR')} · Fiyatlar 6 saatte bir kendiliğinden kontrol edilir.</p>
+    <h3>Epic Ödülleri iadesi</h3>
+    <div class="exset"><label>İade oranı % <input id="rwPct" type="number" min="0" max="100" step="1" value="${lists.rewardPct ?? 20}"></label><button id="rwSave" class="primary small">Kaydet</button></div>
+    <p class="muted">Epic'in ödeme sistemiyle yapılan V-Papel alımlarında Epic hesabına geri gelen bakiye (29.12.2026 itibarıyla %20). Epic değiştirirse buradan düzelt.</p>
+    <h3>Oyun içi tam miktar (üstünü tamamlama)</h3>
+    <p class="muted">Şu an kullanılan: 50 VP = ${fmtTL(exactRates().rate)}, tavan indirimi = ${fmtTL(exactRates().margin)} (oyunda ölçüldü${exactRates().guessed ? ', zamdan sonra orantılı tahmin' : ''}).
+      Epic bu ücreti değiştirirse oyundaki yeni rakamı buraya yaz; boş bırakırsan ölçülen değer kullanılır.</p>
+    <div class="exset">
+      <label>Her 50 VP için ₺ <input id="exRate" type="number" step="0.01" min="0" value="${lists.exact && lists.exact.rate || ''}" placeholder="ölçülen"></label>
+      <label>Tavan indirimi ₺ <input id="exMargin" type="number" step="0.01" min="0" value="${lists.exact && lists.exact.margin != null ? lists.exact.margin : ''}" placeholder="ölçülen"></label>
+      <button id="exSave" class="primary small">Kaydet</button>
+    </div>
+    <p class="muted">Tavan indirimi: tam miktar fiyatı bir üst paketin fiyatını geçemez, ondan bu kadar ucuz olur (Amerika'da 0,50$).</p>`;
+  $('rwSave').onclick = async () => { const r = await api.reward($('rwPct').value); if (r.ok) { lists = r.data; renderPacks(); toast('Kaydedildi'); } };
+  $('exSave').onclick = async () => { const r = await api.exact({ rate: $('exRate').value, margin: $('exMargin').value }); if (r.ok) { lists = r.data; renderPacks(); toast('Kaydedildi'); } };
+}
+setInterval(() => loadPacks(false), 60 * 60e3);
+
+// ---- Tek bir kozmetiğin kartı ve detayı (Kozmetikler / Sızıntılar) ----
+const shopEntryOf = id => shop && shop.entries.find(e => e.items.some(i => i.id === id));
+function cosCard(c, badge) {
+  const el = document.createElement('div'); el.className = 'card rar-' + (c.rarityKey || 'common');
+  el.innerHTML = `<div class="pic">${c.icon ? `<img loading="lazy" src="${esc(c.icon)}">` : ''}${badge || ''}
+      <div class="acts"><button class="w ${watched(c.id) ? 'on' : ''}" title="Takip et">🔔</button></div>${c.video ? '<span class="vid">▶ video</span>' : ''}</div>
+    <div class="info"><div class="name">${esc(c.name)}</div><div class="type">${esc(c.type || '')}${c.rarity ? ' · ' + esc(c.rarity) : ''}</div></div>`;
+  el.onclick = () => openCos(c);
+  el.querySelector('.w').onclick = ev => { ev.stopPropagation(); toggleWatch(c).then(() => ev.target.classList.toggle('on', watched(c.id))); };
+  return el;
+}
+async function openCos(c) {
+  const e = shopEntryOf(c.id);
+  if (e) return openDetail(e);           // şu an mağazadaysa mağaza detayını göster (fiyatıyla)
+  $('mBody').innerHTML = `
+    <div class="det">
+      <div>
+        <div class="mtabs">${c.video ? '<button data-m="img" class="on">Görsel</button><button data-m="vid">▶ Video</button>' : ''}</div>
+        <div class="media rar-${esc(c.rarityKey || 'common')}" id="media"><img src="${esc(c.img || c.icon)}"></div>
+        ${c.video ? '<p class="muted">Açılmazsa <a href="#" id="ytOut">YouTube\'da aç</a>.</p>' : ''}
+      </div>
+      <div>
+        <h2>${esc(c.name)}</h2>
+        <div class="muted">${esc(c.type || '')}${c.rarity ? ' · ' + esc(c.rarity) : ''}${c.set ? ' · ' + esc(c.set) : ''}</div>
+        ${c.desc ? `<div class="desc">${esc(c.desc)}</div>` : ''}
+        <div class="kv">
+          <b>Mağazada</b><span>Şu an mağazada değil</span>
+          <b>Son geliş</b><span id="cLast">bakılıyor…</span>
+          <b>Kaç kez geldi</b><span id="cTimes">…</span>
+          ${c.intro ? `<b>Çıkış</b><span>${esc(c.intro)}</span>` : ''}
+          ${c.added ? `<b>Oyuna eklendi</b><span>${fmtDate(c.added)}</span>` : ''}
+        </div>
+        <div class="btns"><button id="cWatch" class="primary">${watched(c.id) ? '🔔 Takipte (bırak)' : '🔔 Takip et'}</button></div>
+      </div>
+    </div>`;
+  $('modal').classList.remove('hidden');
+  const media = $('media');
+  $('mBody').querySelectorAll('.mtabs button').forEach(b => b.onclick = () => {
+    $('mBody').querySelectorAll('.mtabs button').forEach(x => x.classList.toggle('on', x === b));
+    media.innerHTML = b.dataset.m === 'img' ? `<img src="${esc(c.img || c.icon)}">` : `<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(c.video)}?autoplay=1&rel=0" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe>`;
+  });
+  const yt = $('ytOut'); if (yt) yt.onclick = ev => { ev.preventDefault(); api.open('https://www.youtube.com/watch?v=' + c.video); };
+  $('cWatch').onclick = async () => { await toggleWatch(c); $('cWatch').textContent = watched(c.id) ? '🔔 Takipte (bırak)' : '🔔 Takip et'; };
+  const r = await api.history(c.id);
+  const d = r.ok && r.data && r.data.dates || [];
+  if (!$('cLast')) return;
+  if (!d.length) { $('cLast').textContent = 'Mağazaya hiç gelmemiş (savaş bileti, görev ya da etkinlik ödülü olabilir)'; $('cTimes').textContent = '0'; return; }
+  const ls = lastSeenLocal(d);
+  $('cLast').textContent = `${fmtDate(d[d.length - 1])} (${daysAgo(d[d.length - 1])} gün önce)`; $('cTimes').textContent = ls;
+}
+function lastSeenLocal(dates) {   // ardışık günler tek geliş sayılır
+  let times = 0, last = null;
+  for (const d of dates) { if (!last || (new Date(d) - new Date(last)) > 86400e3 * 1.5) times++; last = d; }
+  return times;
+}
+
+// ---- Kozmetikler ----
+let cos = null, cosShown = 0, cosFiltered = [], cosNew = new Set(), cosAt = 0;
+const RAR_ORDER = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic'];
+async function loadCos(force) {
+  if (cos && !force && Date.now() - cosAt < 60 * 60e3) return;   // saatte bir yeni güncelleme var mı bakılır
+  const r = await api.cosmetics(false);
+  if (!r.ok) { if (!cos) $('cosMsg').textContent = 'Kozmetikler alınamadı: ' + r.error; return; }
+  if (cos && r.data.at === cosAt) return;                          // değişiklik yok
+  cos = r.data.items; cosAt = r.data.at; cosNew = new Set(r.data.newIds);
+  const types = [...new Set(cos.map(c => c.type).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'tr'));
+  const rars = [...new Set(cos.map(c => c.rarity).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'tr'));
+  $('cType').innerHTML = '<option value="">Tüm türler</option>' + types.map(t => `<option>${esc(t)}</option>`).join('');
+  $('cRarity').innerHTML = '<option value="">Tüm nadirlikler</option>' + rars.map(t => `<option>${esc(t)}</option>`).join('');
+  renderCos();
+}
+function renderCos() {
+  if (!cos) return;
+  const q = $('cq').value.trim().toLocaleLowerCase('tr'), type = $('cType').value, rar = $('cRarity').value, sort = $('cSort').value;
+  const onlyNew = $('cNew').checked;
+  cosFiltered = cos.filter(c => (!onlyNew || cosNew.has(c.id)) && (!type || c.type === type) && (!rar || c.rarity === rar) && (!q || (c.name || '').toLocaleLowerCase('tr').includes(q)));
+  const f = { new: (a, b) => (b.added || '').localeCompare(a.added || ''), old: (a, b) => (a.added || '').localeCompare(b.added || ''), name: (a, b) => (a.name || '').localeCompare(b.name || '', 'tr') }[sort];
+  cosFiltered.sort(f);
+  $('cosList').innerHTML = ''; cosShown = 0;
+  $('cInfo').textContent = `${cosFiltered.length.toLocaleString('tr-TR')} kozmetik`;
+  $('cosMsg').classList.toggle('hidden', !!cosFiltered.length); $('cosMsg').textContent = 'Sonuç yok.';
+  moreCos();
+}
+function moreCos() {          // 17 bin kartı birden çizmemek için 120'şer gösterilir
+  const frag = document.createDocumentFragment();
+  cosFiltered.slice(cosShown, cosShown + 120).forEach(c => frag.appendChild(cosCard(c, shopEntryOf(c.id) ? '<span class="badge in">Mağazada</span>' : cosNew.has(c.id) ? '<span class="badge new">Yeni</span>' : '')));
+  cosShown += 120; $('cosList').appendChild(frag);
+}
+// Sayfa kaydırması yan menünün yanındaki içerik alanında oluyor
+// (telefonda ise bütün sayfa kayar)
+const mainEl = document.querySelector('.main');
+function onScroll() {
+  const el = mainEl.scrollHeight > mainEl.clientHeight + 5 ? mainEl : document.scrollingElement;
+  if (!$('vCos').classList.contains('hidden') && cosShown < cosFiltered.length && el.scrollTop + el.clientHeight > el.scrollHeight - 1200) moreCos();
+}
+mainEl.addEventListener('scroll', onScroll); addEventListener('scroll', onScroll);
+let ct = null;
+$('cq').oninput = () => { clearTimeout(ct); ct = setTimeout(renderCos, 250); };
+['cType', 'cRarity', 'cSort', 'cNew'].forEach(id => $(id).onchange = renderCos);
+
+// ---- Sızıntılar (son güncellemeyle oyuna eklenen kozmetikler) ----
+let leaks = null;
+async function loadLeaks() {
+  if (leaks) return renderLeaks();
+  const r = await api.leaks();
+  if (!r.ok) { $('leakMsg').textContent = 'Alınamadı: ' + r.error; return; }
+  leaks = r.data;
+  const ver = (leaks.build || '').match(/Release-([\d.]+)/);
+  $('leakInfo').textContent = `${ver ? 'Güncelleme ' + ver[1] + ' · ' : ''}${fmtDate(leaks.date)} · ${leaks.items.length} yeni kozmetik`;
+  const types = [...new Set(leaks.items.map(c => c.type).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'tr'));
+  $('lType').innerHTML = '<option value="">Tüm türler</option>' + types.map(t => `<option>${esc(t)}</option>`).join('');
+  renderLeaks();
+}
+function renderLeaks() {
+  if (!leaks) return;
+  const type = $('lType').value, only = $('lOnly').checked;
+  const list = leaks.items.filter(c => (!type || c.type === type) && (!only || (!c.seen && !shopEntryOf(c.id))));
+  const box = $('leakList'); box.innerHTML = '';
+  $('leakMsg').classList.toggle('hidden', !!list.length); $('leakMsg').textContent = 'Bu filtreyle bir şey yok.';
+  // Setlerine göre gruplu (aynı karakterin kostüm + sırt süsü + kazması bir arada)
+  const groups = new Map();
+  for (const c of list) { const k = c.set || 'Setsiz'; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(c); }
+  for (const [name, cs] of [...groups].sort((a, b) => b[1].length - a[1].length)) {
+    const sec = document.createElement('div'); sec.className = 'section';
+    sec.innerHTML = `<h3>${esc(name.replace(/ setinin bir parçası\.?$/, ''))}</h3>`;
+    const g = document.createElement('div'); g.className = 'grid';
+    cs.forEach(c => g.appendChild(cosCard(c, shopEntryOf(c.id) ? '<span class="badge in">Mağazada</span>' : c.seen ? '' : '<span class="badge no">Çıkmadı</span>')));
+    sec.appendChild(g); box.appendChild(sec);
+  }
+}
+$('lType').onchange = renderLeaks; $('lOnly').onchange = renderLeaks;
+
+// ---- Bedava ve Sızıntılar: fortnite.gg sayfası uygulamanın içinde ----
+// Sayfa her açılışta fortnite.gg'den yeniden yüklenir, yani orada yenilik varsa burada da aynısı görünür.
+// Sekme açık dururken de 30 dakikada bir kendiliğinden yenilenir.
+// Bilgisayarda Electron'un <webview>'u, telefonda normal <iframe> kullanılır
+function ggView(box, url) {
+  let w = box.querySelector('webview, iframe');
+  if (!w) {
+    w = document.createElement(window.IS_MOBILE ? 'iframe' : 'webview');
+    w.setAttribute('src', url); if (!window.IS_MOBILE) w.setAttribute('partition', 'persist:fngg');
+    box.appendChild(w); w.dataset.at = Date.now();
+  } else if (Date.now() - Number(w.dataset.at) > 30 * 60e3) ggReload(box);
+}
+function ggReload(box) {
+  const w = box.querySelector('webview, iframe'); if (!w) return;
+  if (w.tagName === 'IFRAME') w.src = w.src; else w.reload();
+  w.dataset.at = Date.now();
+}
+const loadFree = () => ggView($('freeBox'), 'https://fortnite.gg/free-cosmetics');
+const loadGGLeaks = () => ggView($('leakBox'), 'https://fortnite.gg/leaks');
+$('freeReload').onclick = () => ggReload($('freeBox'));
+$('leakReload').onclick = () => {
+  if (!$('leakGG').classList.contains('hidden')) ggReload($('leakBox'));
+  else { leaks = null; loadLeaks(); }
+};
+$('lModeGG').onclick = () => { $('lModeGG').classList.add('on'); $('lModeTR').classList.remove('on'); $('leakGG').classList.remove('hidden'); $('leakTR').classList.add('hidden'); loadGGLeaks(); };
+$('lModeTR').onclick = () => { $('lModeTR').classList.add('on'); $('lModeGG').classList.remove('on'); $('leakTR').classList.remove('hidden'); $('leakGG').classList.add('hidden'); loadLeaks(); };
+setInterval(() => { if (!$('vFree').classList.contains('hidden')) loadFree(); if (!$('vLeaks').classList.contains('hidden') && !$('leakGG').classList.contains('hidden')) loadGGLeaks(); }, 5 * 60e3);
+
+// ---- Claude ile kontrol et ----
+$('claudeBtn').onclick = async () => {
+  if (!confirm('Uygulamanın durumu kontrol edilip Claude\'da hazır bir mesajla yeni sohbet açılacak. Sen sadece gönder\'e basacaksın. Devam edilsin mi?')) return;
+  $('claudeBtn').disabled = true; toast('Kontrol ediliyor…');
+  const r = await api.diagnose(); $('claudeBtn').disabled = false;
+  if (r.ok) toast(window.IS_MOBILE ? 'Claude açılıyor. Mesaj panoya da kopyalandı, gerekirse yapıştır.' : 'Claude uygulaması açılıyor: klasör onayını ver, sonra gönder\'e bas.'); else toast('Kontrol yapılamadı: ' + r.error, true);
+};
+
+// ---- Otomatik güncelleme ----
+async function checkUpdate() {
+  const r = await api.updateCheck(); if (!r.ok || !r.data) return;
+  const u = r.data;
+  $('updBar').querySelector('.updtxt').innerHTML = `<b>Yeni sürüm hazır: ${esc(u.version)}</b>${u.notes.length ? '<ul>' + u.notes.map(n => `<li>${esc(n)}</li>`).join('') + '</ul>' : ''}`;
+  $('updBar').classList.remove('hidden');
+}
+$('updX').onclick = () => $('updBar').classList.add('hidden');
+$('updBtn').onclick = async () => {
+  $('updBtn').disabled = true; $('updBtn').textContent = window.IS_MOBILE ? 'Açılıyor…' : 'İndiriliyor…';
+  const r = await api.updateInstall();
+  if (!r.ok) { toast('Güncellenemedi: ' + r.error, true); $('updBtn').disabled = false; $('updBtn').textContent = 'Güncelle'; return; }
+  if (window.IS_MOBILE) { toast('İnen dosyayı açıp "Yükle"ye bas. Verilerin silinmez.'); $('updBtn').disabled = false; $('updBtn').textContent = 'Tekrar indir'; }
+  else toast('Güncellendi, uygulama yeniden başlıyor…');
+};
+setTimeout(checkUpdate, 3000); setInterval(checkUpdate, 6 * 3600e3);
+
+// ---- Başlangıç ----
+(async () => {
+  const l = await api.lists(); if (l.ok) lists = l.data;
+  renderCounts();
+  loadPacks(false);
+  await loadShop(false);
+})();

@@ -1,0 +1,8 @@
+{
+  "appId": "com.ahmet.fnmagaza",
+  "appName": "Fortnite Mağaza",
+  "webDir": "www",
+  "android": { "allowMixedContent": false },
+  "server": { "androidScheme": "https" },
+  "plugins": { "CapacitorHttp": { "enabled": true } }
+}

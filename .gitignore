@@ -1,0 +1,4 @@
+# İmza anahtarı GitHub'a konmaz (bilgisayarda: AppData\Local\Programs\FNMagaza\resources\app\mobile\imza)
+*.keystore
+imza/
+node_modules/

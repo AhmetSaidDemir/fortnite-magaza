@@ -1,0 +1,10 @@
+// Maven Central'ı izinli adrese (repo1.maven.org) yönlendir
+def fix = { r -> if (r instanceof MavenArtifactRepository && r.url.toString().contains('repo.maven.apache.org')) r.url = 'https://repo1.maven.org/maven2/' }
+settingsEvaluated { s ->
+  s.pluginManagement.repositories.all(fix)
+  s.dependencyResolutionManagement.repositories.all(fix)
+}
+allprojects {
+  buildscript { repositories.all(fix) }
+  repositories.all(fix)
+}

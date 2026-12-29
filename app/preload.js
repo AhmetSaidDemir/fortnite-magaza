@@ -1,0 +1,26 @@
+// Arayüzün ana sürece güvenli şekilde ulaşması için köprü
+const { contextBridge, ipcRenderer } = require('electron');
+const call = (ch, ...a) => ipcRenderer.invoke(ch, ...a);
+contextBridge.exposeInMainWorld('api', {
+  shop: force => call('shop', force),
+  packs: force => call('packs', force),
+  lists: () => call('lists'),
+  cartAdd: item => call('cartAdd', item),
+  cartRemove: id => call('cartRemove', id),
+  cartClear: () => call('cartClear'),
+  balance: v => call('balance', v),
+  exact: v => call('exact', v),
+  reward: v => call('reward', v),
+  watchAdd: item => call('watchAdd', item),
+  watchRemove: id => call('watchRemove', id),
+  search: q => call('search', q),
+  cosmetics: force => call('cosmetics', force),
+  leaks: () => call('leaks'),
+  history: id => call('history', id),
+  open: url => call('open', url),
+  diagnose: () => call('diagnose'),
+  updateCheck: () => call('updateCheck'),
+  updateInstall: () => call('updateInstall'),
+  version: () => call('version'),
+  onUpdated: fn => ipcRenderer.on('updated', fn)
+});

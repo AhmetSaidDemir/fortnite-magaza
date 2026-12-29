@@ -1,0 +1,195 @@
+// ANA SÜREÇ: pencere ve mağaza verisi
+// Pencere kapatılınca uygulama tamamen kapanır (bildirim yok, arkada çalışmaz).
+const { app, BrowserWindow, ipcMain, shell, session, clipboard } = require('electron');
+const fs = require('fs');
+const path = require('path');
+const shop = require('./src/shop');
+const { load, save, saveNow } = require('./src/store');
+const { log } = require('./src/util');
+
+let win = null;
+if (!app.requestSingleInstanceLock()) app.quit();
+app.on('second-instance', () => showWin());
+app.setAppUserModelId('FNMagaza');
+
+function showWin() {
+  if (!win) createWin();
+  if (win.isMinimized()) win.restore();
+  win.show(); win.focus();
+}
+function createWin() {
+  win = new BrowserWindow({
+    width: 1340, height: 900, minWidth: 900, minHeight: 600, show: false, backgroundColor: '#0f0c1d',
+    title: 'Fortnite Mağaza', icon: path.join(__dirname, 'assets', 'icon.ico'), autoHideMenuBar: true,
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: false, webviewTag: true }
+  });
+  win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  win.once('ready-to-show', () => win.show());
+  const ext = (e, url) => { if (!url.startsWith('file:')) { e.preventDefault(); shell.openExternal(url); } };
+  win.webContents.on('will-navigate', ext);
+  win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
+}
+// YouTube gömülü videoları file:// sayfasında "yapılandırma hatası" verir (Referer istemiyor);
+// video isteklerine bir Referer ekleyerek bunu çözeriz
+function fixYoutube() {
+  session.defaultSession.webRequest.onBeforeSendHeaders(
+    { urls: ['*://*.youtube-nocookie.com/*', '*://*.youtube.com/*'] },
+    (d, cb) => { if (!d.requestHeaders.Referer) d.requestHeaders.Referer = 'https://www.youtube-nocookie.com/'; cb({ requestHeaders: d.requestHeaders }); }
+  );
+}
+
+// ---- Mağaza verisi ----
+// Mağaza her gün 03:00'te (TR) yenilenir. Önbellek: 30 dk ya da içindekilerin süresi dolana kadar.
+let running = null, lastError = null;
+async function getData(force) {
+  const db = load();
+  const fresh = db.shop && Date.now() - db.shop.at < 30 * 60e3 && !db.shop.entries.some(e => new Date(e.outDate) < Date.now());
+  if (!force && fresh) return annotate();
+  if (!running) running = (async () => {
+    let s;
+    try { s = await shop.fetchShop(); }
+    catch (e) {
+      // Kaynak site çalışmıyorsa son kaydedilen mağazayı göster (boş ekran yerine)
+      log('mağaza alınamadı, kayıttaki gösteriliyor', e.message);
+      if (db.shop) { lastError = e.message; return; }
+      throw e;
+    }
+    lastError = null;
+    const changed = !db.shop || db.shop.hash !== s.hash;
+    db.shop = s; save();
+    log('mağaza alındı', s.entries.length, changed ? '(yeni)' : '');
+    const ids = [...new Set(s.entries.flatMap(e => e.items.filter(i => i.kind === 'br').map(i => i.id)))];
+    await shop.fetchHistory(ids).catch(e => log('geçmiş hatası', e.message));
+    if (win) win.webContents.send('updated');
+  })().finally(() => { running = null; });
+  await running;
+  return annotate();
+}
+
+// Her girişe "en son ne zaman geldi" bilgisini ekler (paketlerde ilk kozmetiğe göre)
+function annotate() {
+  const db = load(); const s = db.shop;
+  if (!s) return null;
+  const entries = s.entries.map(e => {
+    const main = e.items.find(i => i.kind === 'br');
+    const h = main && db.history[main.id];
+    const ls = h ? shop.lastSeen(h.dates, e.inDate) : { prev: null, times: 0, unknown: true };
+    if (!main) ls.unknown = true;
+    return Object.assign({}, e, { prev: ls.prev, times: ls.times, unknownHistory: !!ls.unknown });
+  });
+  return { hash: s.hash, at: s.at, entries, stale: lastError };
+}
+
+// ---- Arayüz istekleri ----
+const wrap = fn => async (e, ...a) => {
+  try { return { ok: true, data: await fn(...a) }; }
+  catch (err) { log('hata', err.message); return { ok: false, error: err.message }; }
+};
+const lists = () => { const db = load(); return { cart: db.cart, watch: db.watch, balance: db.balance, exact: db.exact || { rate: null, margin: null }, rewardPct: db.rewardPct ?? 20 }; };
+
+ipcMain.handle('shop', wrap(force => getData(force)));
+ipcMain.handle('packs', wrap(async force => {
+  const db = load();
+  if (!force && db.packs && Date.now() - db.packs.at < 6 * 3600e3) return db.packs;
+  try { return await shop.fetchPacks(); }
+  catch (e) { if (db.packs) return db.packs; throw e; }   // internet yoksa son bilinen fiyatlar
+}));
+ipcMain.handle('lists', wrap(lists));
+ipcMain.handle('cartAdd', wrap(item => { const db = load(); if (!db.cart.some(c => c.offerId === item.offerId)) db.cart.push(item); save(); return lists(); }));
+ipcMain.handle('cartRemove', wrap(id => { const db = load(); db.cart = db.cart.filter(c => c.offerId !== id); save(); return lists(); }));
+ipcMain.handle('cartClear', wrap(() => { const db = load(); db.cart = []; save(); return lists(); }));
+ipcMain.handle('balance', wrap(v => { const db = load(); db.balance = Math.max(0, Math.round(Number(v) || 0)); save(); return lists(); }));
+ipcMain.handle('exact', wrap(v => { const db = load(); const n = x => (x === '' || x == null || isNaN(Number(x)) || Number(x) <= 0) ? null : Number(x); db.exact = { rate: n(v.rate), margin: n(v.margin) }; save(); return lists(); }));
+ipcMain.handle('reward', wrap(v => { const db = load(); const n = Number(v); db.rewardPct = isNaN(n) ? 20 : Math.min(100, Math.max(0, n)); save(); return lists(); }));
+ipcMain.handle('watchAdd', wrap(item => { const db = load(); if (!db.watch.some(w => w.id === item.id)) db.watch.push(item); save(); return lists(); }));
+ipcMain.handle('watchRemove', wrap(id => { const db = load(); db.watch = db.watch.filter(w => w.id !== id); save(); return lists(); }));
+ipcMain.handle('search', wrap(q => shop.searchCosmetics(q)));
+ipcMain.handle('history', wrap(async id => { await shop.fetchHistory([id]); return load().history[id]; }));
+ipcMain.handle('cosmetics', wrap(async force => {
+  const n = await shop.newCosmetics().catch(() => null);          // son güncellemenin sürümü
+  const c = await shop.allCosmetics(force, n && n.build);
+  return { at: c.at, items: c.items, newIds: n ? n.items.map(i => i.id) : [], build: n && n.build };
+}));
+ipcMain.handle('leaks', wrap(async () => {
+  const n = await shop.newCosmetics();
+  const hist = await shop.fetchHistory(n.items.map(i => i.id)).catch(() => ({}));
+  for (const i of n.items) { const h = hist[i.id]; i.seen = h ? h.dates.length > 0 : null; i.last = h && h.dates.length ? h.dates[h.dates.length - 1] : null; }
+  return n;
+}));
+// Uygulama içindeki fortnite.gg sayfası (Bedava sekmesi): başka sitelere giden linkler tarayıcıda açılsın
+app.on('web-contents-created', (e, wc) => {
+  if (wc.getType() !== 'webview') return;
+  wc.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
+  wc.on('will-navigate', (ev, url) => { if (!/^https:\/\/([a-z0-9-]+\.)?fortnite\.gg\//.test(url)) { ev.preventDefault(); shell.openExternal(url); } });
+});
+// ---- "Claude ile kontrol et" butonu ----
+// Uygulamanın durumunu toplar (sürüm, veri kaynakları, son hatalar), Claude'da hazır mesajla yeni sohbet açar.
+// Kullanıcı sadece gönder'e basar; Claude kaynak koduna bilgisayardaki uygulama klasöründen ulaşır.
+async function probe(url, opts) {
+  try { const r = await require('electron').net.fetch(url, Object.assign({ headers: { 'User-Agent': 'Mozilla/5.0' } }, opts || {})); return r.ok ? 'çalışıyor' : 'HTTP ' + r.status; }
+  catch (e) { return 'bağlanamadı (' + e.message.slice(0, 60) + ')'; }
+}
+ipcMain.handle('diagnose', wrap(async () => {
+  const db = load();
+  const [shopS, cosS, ggS, epicS] = await Promise.all([
+    probe('https://fortnite-api.com/v2/shop?language=tr'), probe('https://fortnite-api.com/v2/cosmetics/new'),
+    probe('https://fortnite.gg/free-cosmetics'), probe('https://store.epicgames.com/graphql', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"query":"{__typename}"}' })
+  ]);
+  let logTail = '';
+  try { logTail = fs.readFileSync(path.join(app.getPath('userData'), 'log.txt'), 'utf8').trim().split('\n').filter(l => /hata|alınamadı|error|fail/i.test(l)).slice(-12).join('\n'); } catch (e) {}
+  const appDir = __dirname;
+  const report = [
+    `Sürüm: ${require('./package.json').version} (Windows), ${new Date().toLocaleString('tr-TR')}`,
+    `Kaynaklar: mağaza ${shopS}; kozmetik ${cosS}; Epic VP fiyatları ${epicS}; fortnite.gg ${ggS}`,
+    `Son mağaza kaydı: ${db.shop ? new Date(db.shop.at).toLocaleString('tr-TR') + ', ' + db.shop.entries.length + ' ürün' : 'yok'}; VP fiyatları: ${db.packs ? new Date(db.packs.at).toLocaleString('tr-TR') : 'yok'}`,
+    `Son hatalar:\n${logTail || '(yok)'}`
+  ].join('\n');
+  const prompt = `Fortnite Mağaza uygulamamda "Claude ile kontrol et" butonuna bastım. Uygulamayı tara, hata varsa bul ve düzelt, sonra ne yaptığını kısaca söyle.\n` +
+    `Uygulama Windows'ta kurulu, çalışan kodu: ${appDir}. Kodun asıl hali ve güncelleme yayınlama notları GitHub'da: github.com/AhmetSaidDemir/fortnite-magaza (düzeltmeyi oraya yeni sürüm olarak yayınla ki herkese gitsin). Kayıt dosyası: ${path.join(app.getPath('userData'), 'log.txt')}\n\nDurum raporu:\n${report}`;
+  clipboard.writeText(prompt);   // yeni sohbet açılmazsa yapıştırılabilsin
+  // Önce Claude bilgisayar uygulaması (uygulama klasörüyle birlikte, Claude onay sorar), olmazsa tarayıcı
+  const q = encodeURIComponent(prompt.slice(0, 12000));
+  const links = [`claude://cowork/new?q=${q}&folder=${encodeURIComponent(appDir)}`, `claude://claude.ai/new?q=${q}`, `https://claude.ai/new?q=${encodeURIComponent(prompt.slice(0, 3500))}`];
+  for (const l of links) { try { await shell.openExternal(l); break; } catch (e) { log('claude bağlantısı açılamadı', l.slice(0, 30)); } }
+  return { report };
+}));
+// ---- Otomatik güncelleme ----
+// Yeni sürümler GitHub'daki depoda durur. Uygulama açılışta update/version.json'a bakar; daha yeni sürüm varsa
+// arayüzde "Güncelle" şeridi çıkar. Basınca uygulama dosyaları tek paket olarak iner, doğrulanır,
+// kullanıcı klasörüne yazılır ve uygulama yeniden başlar (bootstrap.js yeni sürümü çalıştırır).
+const UPDATE_URL = 'https://raw.githubusercontent.com/AhmetSaidDemir/fortnite-magaza/main/update/version.json';
+const newerV = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
+const myVersion = () => require('./package.json').version;
+async function updateInfo() {
+  const r = await require('electron').net.fetch(UPDATE_URL + '?t=' + Date.now());
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const j = await r.json();
+  return j.pc && newerV(j.pc.version, myVersion()) ? j.pc : null;
+}
+ipcMain.handle('updateCheck', wrap(async () => { const u = await updateInfo(); return u ? { version: u.version, notes: u.notes || [] } : null; }));
+ipcMain.handle('updateInstall', wrap(async () => {
+  const u = await updateInfo(); if (!u) return false;
+  const r = await require('electron').net.fetch(u.bundle + '?t=' + Date.now());
+  if (!r.ok) throw new Error('İndirilemedi (HTTP ' + r.status + ')');
+  const text = await r.text();
+  const hash = require('crypto').createHash('sha256').update(text).digest('hex');
+  if (u.sha256 && hash !== u.sha256) throw new Error('İndirilen dosya bozuk, tekrar dene');
+  const b = JSON.parse(text);
+  const dir = path.join(app.getPath('userData'), 'guncelleme'), dest = path.join(dir, b.version);
+  fs.rmSync(dest, { recursive: true, force: true });
+  for (const [rel, b64] of Object.entries(b.files)) {
+    const f = path.join(dest, rel); if (!f.startsWith(dest)) continue;     // paket dışına yazma
+    fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, Buffer.from(b64, 'base64'));
+  }
+  fs.writeFileSync(path.join(dir, 'current.json'), JSON.stringify({ version: b.version, at: Date.now() }));
+  log('güncellendi', b.version);
+  saveNow(); setTimeout(() => { app.relaunch(); app.exit(0); }, 600);
+  return true;
+}));
+ipcMain.handle('version', wrap(() => myVersion()));
+ipcMain.handle('open', wrap(url => { if (/^https:\/\//.test(url)) shell.openExternal(url); }));
+
+app.whenReady().then(() => {
+  fixYoutube(); createWin();
+});
+app.on('window-all-closed', () => { saveNow(); app.quit(); });
