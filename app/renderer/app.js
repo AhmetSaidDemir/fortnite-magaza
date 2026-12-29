@@ -128,6 +128,50 @@ function tickRotate() {
 setInterval(tickRotate, 30e3); tickRotate();
 setInterval(() => { if (!$('vShop').classList.contains('hidden') && shop) renderShop(); }, 5 * 60e3);   // geri sayımlar tazelensin
 
+// ---- Detaydaki medya alanı (bilgisayar ve telefon ortak) ----
+// Varsa tanıtım videosu "Canlı" olarak sessiz ve sürekli döner (karakter dönüp hareket eder); "Sesli" ile baştan sesli oynar.
+// Ürünün stilleri (renk/kıyafet değişimleri) altta resimleriyle listelenir, tıklanınca büyük görünür.
+const ytSrc = (id, sound) => `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1&rel=0&playsinline=1&modestbranding=1${sound ? '' : `&mute=1&loop=1&playlist=${encodeURIComponent(id)}&controls=0`}`;
+function mediaHTML(rar) {
+  return `<div class="mtabs" id="mtabs"></div><div class="media ${rar ? 'rar-' + esc(rar) : ''}" id="media"></div>
+    <div class="mnote muted" id="mnote"></div><div class="styles" id="styles"></div>`;
+}
+function setupMedia(img, items) {
+  const media = $('media'), tabs = $('mtabs');
+  const vids = items.filter(i => i.video);
+  const show = (kind, arg) => {
+    tabs.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.k === kind + (arg ?? '')));
+    if (kind === 'img') media.innerHTML = `<img src="${esc(arg || img)}">`;
+    else media.innerHTML = `<iframe src="${ytSrc(vids[arg].video, kind === 'snd')}" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe>`;
+    media.dataset.vid = vids.length ? vids[kind === 'img' ? 0 : arg].video : '';
+  };
+  const btns = [];
+  vids.forEach((v, i) => { btns.push(`<button data-k="live${i}" data-a="live" data-i="${i}">▶ Canlı${vids.length > 1 ? ' · ' + esc(v.name) : ''}</button>`); });
+  if (vids.length) btns.push(`<button data-k="snd0" data-a="snd" data-i="0">🔊 Sesli</button>`);
+  btns.push(`<button data-k="img" data-a="img">Görsel</button>`);
+  tabs.innerHTML = btns.length > 1 ? btns.join('') : '';
+  tabs.querySelectorAll('button').forEach(b => b.onclick = () => b.dataset.a === 'img' ? show('img') : show(b.dataset.a, Number(b.dataset.i)));
+  if (vids.length) { show('live', 0); $('mnote').innerHTML = 'Tanıtım videosu (Epic). Dansların müziği "Sesli"de. Açılmazsa <a href="#" id="ytOut">YouTube\'da aç</a>.'; $('ytOut').onclick = ev => { ev.preventDefault(); api.open('https://www.youtube.com/watch?v=' + (media.dataset.vid || vids[0].video)); }; }
+  else show('img');
+  // Stiller
+  const withVar = items.filter(i => i.variants && i.variants.length);
+  if (!withVar.length) return;
+  $('styles').innerHTML = '<h4>Stiller</h4>' + withVar.map(i => i.variants.map(v => `
+    <div class="sgroup"><div class="muted">${withVar.length > 1 ? esc(i.name) + ' · ' : ''}${esc(v.type || 'Stil')} (${v.options.length})</div>
+      <div class="srow">${v.options.map(o => `<button class="sopt" data-img="${esc(o.img)}" title="${esc(o.name)}"><img loading="lazy" src="${esc(o.img)}"><span>${esc(o.name)}</span></button>`).join('')}</div></div>`).join('')).join('');
+  $('styles').querySelectorAll('.sopt').forEach(b => b.onclick = () => { show('img', b.dataset.img); $('styles').querySelectorAll('.sopt').forEach(x => x.classList.toggle('on', x === b)); media.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
+}
+
+// ---- Aynı setten şu an mağazada olanlar (detayın yanında) ----
+function setHTML(setKey, setName, skipOfferId) {
+  if (!setKey || !shop) return '';
+  const others = shop.entries.filter(x => x.offerId !== skipOfferId && x.items.some(i => i.setKey === setKey));
+  if (!others.length) return '';
+  return `<div class="setbox"><h4>${esc(setName || 'Bu set')} setinden mağazada (${others.length})</h4><div class="setrow">${others.map(x => `
+    <button class="setit" data-o="${esc(x.offerId)}" title="${esc(x.name)}"><img loading="lazy" src="${esc(x.img)}"><span>${esc(x.name)}</span><em class="vp">${fmtVP(x.price)}</em></button>`).join('')}</div></div>`;
+}
+function bindSet() { document.querySelectorAll('.setit').forEach(b => b.onclick = () => { const x = shop.entries.find(e => e.offerId === b.dataset.o); if (x) openDetail(x); }); }
+
 // ---- Detay ----
 async function openDetail(e) {
   const m = mainItem(e); const s = seenText(e);
@@ -136,9 +180,7 @@ async function openDetail(e) {
   body.innerHTML = `
     <div class="det">
       <div>
-        <div class="mtabs">${vids.length ? `<button data-m="img" class="on">Görsel</button>${vids.map((v, i) => `<button data-m="v${i}">▶ ${vids.length > 1 ? esc(v.name) : 'Video'}</button>`).join('')}` : ''}</div>
-        <div class="media" id="media"><img src="${esc(e.img)}"></div>
-        ${vids.length ? '<p class="muted">Videolar sesli: dansların müziği de videoda. Açılmazsa <a href="#" id="ytOut">YouTube\'da aç</a>.</p>' : ''}
+        ${mediaHTML()}
       </div>
       <div>
         <h2>${esc(e.name)}</h2>
@@ -156,6 +198,7 @@ async function openDetail(e) {
         </div>
         <div class="btns"><button id="mCart" class="primary">${inCart(e.offerId) ? '✓ Sepette (çıkar)' : '🛒 Sepete ekle'}</button>
           ${m && m.kind === 'br' && !e.isBundle ? `<button id="mWatch">${watched(m.id) ? '🔔 Takipte (bırak)' : '🔔 Takip et'}</button>` : ''}</div>
+        ${(() => { const si = e.items.find(i => i.setKey); return si ? setHTML(si.setKey, si.setName, e.offerId) : ''; })()}
         ${e.items.length > 1 || e.isBundle ? `<div class="muted">İçindekiler</div><div class="items">${e.items.map((i, k) => `
           <div class="it"><img src="${esc(i.icon || i.img)}" data-k="${k}"><div class="t"><div>${esc(i.name)}</div><div>${esc(i.type || '')}${i.rarity ? ' · ' + esc(i.rarity) : ''}</div></div>
           ${i.kind === 'br' ? `<button data-w="${k}" class="${watched(i.id) ? 'on' : ''}">🔔</button>` : ''}</div>`).join('')}</div>` : ''}
@@ -163,12 +206,7 @@ async function openDetail(e) {
     </div>`;
   $('modal').classList.remove('hidden');
   const media = $('media');
-  body.querySelectorAll('.mtabs button').forEach(b => b.onclick = () => {
-    body.querySelectorAll('.mtabs button').forEach(x => x.classList.toggle('on', x === b));
-    if (b.dataset.m === 'img') media.innerHTML = `<img src="${esc(e.img)}">`;
-    else { const v = vids[Number(b.dataset.m.slice(1))]; media.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(v.video)}?autoplay=1&rel=0" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe>`; media.dataset.vid = v.video; }
-  });
-  const yt = $('ytOut'); if (yt) yt.onclick = ev => { ev.preventDefault(); api.open('https://www.youtube.com/watch?v=' + (media.dataset.vid || vids[0].video)); };
+  setupMedia(e.img, e.items); bindSet();
   $('mCart').onclick = async () => { await toggleCart(e); $('mCart').textContent = inCart(e.offerId) ? '✓ Sepette (çıkar)' : '🛒 Sepete ekle'; renderShop(); };
   const mw = $('mWatch'); if (mw) mw.onclick = async () => { await toggleWatch(m); mw.textContent = watched(m.id) ? '🔔 Takipte (bırak)' : '🔔 Takip et'; renderShop(); };
   body.querySelectorAll('[data-w]').forEach(b => b.onclick = async () => { const i = e.items[Number(b.dataset.w)]; await toggleWatch(i); b.classList.toggle('on', watched(i.id)); });
@@ -373,9 +411,7 @@ async function openCos(c) {
   $('mBody').innerHTML = `
     <div class="det">
       <div>
-        <div class="mtabs">${c.video ? '<button data-m="img" class="on">Görsel</button><button data-m="vid">▶ Video</button>' : ''}</div>
-        <div class="media rar-${esc(c.rarityKey || 'common')}" id="media"><img src="${esc(c.img || c.icon)}"></div>
-        ${c.video ? '<p class="muted">Açılmazsa <a href="#" id="ytOut">YouTube\'da aç</a>.</p>' : ''}
+        ${mediaHTML(c.rarityKey || 'common')}
       </div>
       <div>
         <h2>${esc(c.name)}</h2>
@@ -389,15 +425,11 @@ async function openCos(c) {
           ${c.added ? `<b>Oyuna eklendi</b><span>${fmtDate(c.added)}</span>` : ''}
         </div>
         <div class="btns"><button id="cWatch" class="primary">${watched(c.id) ? '🔔 Takipte (bırak)' : '🔔 Takip et'}</button></div>
+        ${setHTML(c.setKey, c.setName, null)}
       </div>
     </div>`;
   $('modal').classList.remove('hidden');
-  const media = $('media');
-  $('mBody').querySelectorAll('.mtabs button').forEach(b => b.onclick = () => {
-    $('mBody').querySelectorAll('.mtabs button').forEach(x => x.classList.toggle('on', x === b));
-    media.innerHTML = b.dataset.m === 'img' ? `<img src="${esc(c.img || c.icon)}">` : `<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(c.video)}?autoplay=1&rel=0" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe>`;
-  });
-  const yt = $('ytOut'); if (yt) yt.onclick = ev => { ev.preventDefault(); api.open('https://www.youtube.com/watch?v=' + c.video); };
+  setupMedia(c.img || c.icon, [c]); bindSet();
   $('cWatch').onclick = async () => { await toggleWatch(c); $('cWatch').textContent = watched(c.id) ? '🔔 Takipte (bırak)' : '🔔 Takip et'; };
   const r = await api.history(c.id);
   const d = r.ok && r.data && r.data.dates || [];

@@ -43,7 +43,8 @@ function fixYoutube() {
 let running = null, lastError = null;
 async function getData(force) {
   const db = load();
-  const fresh = db.shop && Date.now() - db.shop.at < 30 * 60e3 && !db.shop.entries.some(e => new Date(e.outDate) < Date.now());
+  // Uygulama güncellendiyse eski kayıt yeni alanları (ör. stiller) içermez: yeniden alınır
+  const fresh = db.shop && db.shop.ver === require('./package.json').version && Date.now() - db.shop.at < 30 * 60e3 && !db.shop.entries.some(e => new Date(e.outDate) < Date.now());
   if (!force && fresh) return annotate();
   if (!running) running = (async () => {
     let s;
@@ -54,7 +55,7 @@ async function getData(force) {
       if (db.shop) { lastError = e.message; return; }
       throw e;
     }
-    lastError = null;
+    lastError = null; s.ver = require('./package.json').version;
     const changed = !db.shop || db.shop.hash !== s.hash;
     db.shop = s; save();
     log('mağaza alındı', s.entries.length, changed ? '(yeni)' : '');

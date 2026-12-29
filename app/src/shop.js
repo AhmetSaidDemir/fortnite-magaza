@@ -12,9 +12,10 @@ function shapeEntry(e) {
   const br = e.brItems || [], tracks = e.tracks || [], ins = e.instruments || [], cars = e.cars || [], lego = e.legoKits || [];
   const items = [
     ...br.map(x => ({ id: x.id, kind: 'br', name: x.name, desc: x.description, type: x.type && x.type.displayValue, typeKey: x.type && x.type.value,
-      rarity: x.rarity && x.rarity.displayValue, rarityKey: x.rarity && x.rarity.value, set: x.set && x.set.text, intro: x.introduction && x.introduction.text,
+      rarity: x.rarity && x.rarity.displayValue, rarityKey: x.rarity && x.rarity.value, set: x.set && x.set.text, setName: x.set && x.set.value, setKey: x.set && x.set.backendValue, intro: x.introduction && x.introduction.text,
       img: x.images && (x.images.featured || x.images.icon || x.images.smallIcon), icon: x.images && (x.images.icon || x.images.smallIcon),
-      video: x.showcaseVideo || '', series: x.series && x.series.value, added: x.added })),
+      video: x.showcaseVideo || '', series: x.series && x.series.value, added: x.added,
+      variants: (x.variants || []).map(v => ({ type: v.type || v.channel, options: (v.options || []).filter(o => o.image).map(o => ({ name: o.name, img: o.image })) })).filter(v => v.options.length > 1) })),
     ...tracks.map(x => ({ id: x.id, kind: 'track', name: x.title, desc: `${x.artist}${x.releaseYear ? ' · ' + x.releaseYear : ''}`, type: 'Jam Track', typeKey: 'track',
       img: x.albumArt, icon: x.albumArt, artist: x.artist, duration: x.duration, added: x.added })),
     ...ins.map(x => ({ id: x.id, kind: 'other', name: x.name, desc: x.description, type: x.type && x.type.displayValue, typeKey: 'instrument',
@@ -121,19 +122,21 @@ const cosFile = () => path.join(app.getPath('userData'), 'kozmetikler.json');
 function shapeCos(x) {
   return { id: x.id, name: x.name, desc: x.description, type: x.type && x.type.displayValue, typeKey: x.type && x.type.value,
     rarity: x.rarity && x.rarity.displayValue, rarityKey: x.rarity && x.rarity.value, series: x.series && x.series.value,
-    set: x.set && x.set.text, intro: x.introduction && x.introduction.text,
+    set: x.set && x.set.text, setName: x.set && x.set.value, setKey: x.set && x.set.backendValue, intro: x.introduction && x.introduction.text,
     icon: x.images && (x.images.icon || x.images.smallIcon), img: x.images && (x.images.featured || x.images.icon || x.images.smallIcon),
-    video: x.showcaseVideo || '', added: x.added };
+    video: x.showcaseVideo || '', added: x.added,
+    variants: (x.variants || []).map(v => ({ type: v.type || v.channel, options: (v.options || []).filter(o => o.image).map(o => ({ name: o.name, img: o.image })) })).filter(v => v.options.length > 1) };
 }
 let cosCache = null;
 // Liste ne zaman yenilenir: oyuna yeni güncelleme gelince (son eklenenlerin sürümü değişince) ya da 6 saatte bir
 async function allCosmetics(force, build) {
   if (!cosCache) { try { cosCache = JSON.parse(fs.readFileSync(cosFile(), 'utf8')); } catch (e) {} }
-  const stale = !cosCache || Date.now() - cosCache.at > 6 * 3600e3 || (build && cosCache.build !== build);
+  const ver = require('../package.json').version;   // uygulama güncellenince liste de yenilenir (yeni alanlar için)
+  const stale = !cosCache || cosCache.ver !== ver || Date.now() - cosCache.at > 6 * 3600e3 || (build && cosCache.build !== build);
   if (!force && !stale) return cosCache;
   try {
     const j = await get(`${API}/v2/cosmetics/br?language=tr`);
-    cosCache = { at: Date.now(), build: build || (cosCache && cosCache.build) || null, items: (j.data || []).map(shapeCos) };
+    cosCache = { at: Date.now(), ver, build: build || (cosCache && cosCache.build) || null, items: (j.data || []).map(shapeCos) };
     fs.writeFileSync(cosFile(), JSON.stringify(cosCache));
     log('kozmetikler alındı', cosCache.items.length, build || '');
   } catch (e) { log('kozmetik hatası', e.message); if (!cosCache) throw e; }

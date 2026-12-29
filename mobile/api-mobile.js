@@ -5,7 +5,7 @@ window.IS_MOBILE = true;
 (function () {
 const API = 'https://fortnite-api.com';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const APP_VERSION = '1.3', APP_CODE = 4;   // her yeni APK'da ikisi de artar (APP_CODE = android versionCode)
+const APP_VERSION = '1.4', APP_CODE = 5;   // her yeni APK'da ikisi de artar (APP_CODE = android versionCode)
 const UPDATE_URL = 'https://raw.githubusercontent.com/AhmetSaidDemir/fortnite-magaza/main/update/version.json';
 const errors = [];   // son hatalar ("Claude ile kontrol et" raporu için)
 function logErr(...a) { errors.push(new Date().toLocaleString('tr-TR') + ' ' + a.join(' ')); if (errors.length > 20) errors.shift(); }
@@ -36,9 +36,10 @@ function shapeEntry(e) {
   const br = e.brItems || [], tracks = e.tracks || [], ins = e.instruments || [], cars = e.cars || [], lego = e.legoKits || [];
   const items = [
     ...br.map(x => ({ id: x.id, kind: 'br', name: x.name, desc: x.description, type: x.type && x.type.displayValue, typeKey: x.type && x.type.value,
-      rarity: x.rarity && x.rarity.displayValue, rarityKey: x.rarity && x.rarity.value, set: x.set && x.set.text, intro: x.introduction && x.introduction.text,
+      rarity: x.rarity && x.rarity.displayValue, rarityKey: x.rarity && x.rarity.value, set: x.set && x.set.text, setName: x.set && x.set.value, setKey: x.set && x.set.backendValue, intro: x.introduction && x.introduction.text,
       img: x.images && (x.images.featured || x.images.icon || x.images.smallIcon), icon: x.images && (x.images.icon || x.images.smallIcon),
-      video: x.showcaseVideo || '', series: x.series && x.series.value, added: x.added })),
+      video: x.showcaseVideo || '', series: x.series && x.series.value, added: x.added,
+      variants: (x.variants || []).map(v => ({ type: v.type || v.channel, options: (v.options || []).filter(o => o.image).map(o => ({ name: o.name, img: o.image })) })).filter(v => v.options.length > 1) })),
     ...tracks.map(x => ({ id: x.id, kind: 'track', name: x.title, desc: `${x.artist}${x.releaseYear ? ' · ' + x.releaseYear : ''}`, type: 'Jam Track', typeKey: 'track',
       img: x.albumArt, icon: x.albumArt, artist: x.artist, duration: x.duration, added: x.added })),
     ...ins.map(x => ({ id: x.id, kind: 'other', name: x.name, desc: x.description, type: x.type && x.type.displayValue, typeKey: 'instrument',
@@ -122,9 +123,10 @@ async function fetchPacks() {
 function shapeCos(x) {
   return { id: x.id, name: x.name, desc: x.description, type: x.type && x.type.displayValue, typeKey: x.type && x.type.value,
     rarity: x.rarity && x.rarity.displayValue, rarityKey: x.rarity && x.rarity.value, series: x.series && x.series.value,
-    set: x.set && x.set.text, intro: x.introduction && x.introduction.text,
+    set: x.set && x.set.text, setName: x.set && x.set.value, setKey: x.set && x.set.backendValue, intro: x.introduction && x.introduction.text,
     icon: x.images && (x.images.icon || x.images.smallIcon), img: x.images && (x.images.featured || x.images.icon || x.images.smallIcon),
-    video: x.showcaseVideo || '', added: x.added };
+    video: x.showcaseVideo || '', added: x.added,
+    variants: (x.variants || []).map(v => ({ type: v.type || v.channel, options: (v.options || []).filter(o => o.image).map(o => ({ name: o.name, img: o.image })) })).filter(v => v.options.length > 1) };
 }
 
 // Bütün kozmetikler büyük (17 bin+): telefonda IndexedDB'de saklanır (localStorage'a sığmaz)
@@ -140,11 +142,11 @@ async function writeCos(obj) {
 }
 async function allCosmetics(force, build) {
   if (!cosCache) cosCache = await readCos();
-  const stale = !cosCache || Date.now() - cosCache.at > 6 * 3600e3 || (build && cosCache.build !== build);
+  const stale = !cosCache || cosCache.ver !== APP_VERSION || Date.now() - cosCache.at > 6 * 3600e3 || (build && cosCache.build !== build);
   if (!force && !stale) return cosCache;
   try {
     const j = await get(`${API}/v2/cosmetics/br?language=tr`);
-    cosCache = { at: Date.now(), build: build || (cosCache && cosCache.build) || null, items: (j.data || []).map(shapeCos) };
+    cosCache = { at: Date.now(), ver: APP_VERSION, build: build || (cosCache && cosCache.build) || null, items: (j.data || []).map(shapeCos) };
     writeCos(cosCache);
   } catch (e) { if (!cosCache) throw e; }
   return cosCache;
@@ -158,11 +160,11 @@ async function newCosmetics() {
 let running = null, lastError = null; const updatedFns = [];
 async function getData(force) {
   load();
-  const fresh = db.shop && Date.now() - db.shop.at < 30 * 60e3 && !db.shop.entries.some(e => new Date(e.outDate) < Date.now());
+  const fresh = db.shop && db.shop.ver === APP_VERSION && Date.now() - db.shop.at < 30 * 60e3 && !db.shop.entries.some(e => new Date(e.outDate) < Date.now());
   if (!force && fresh) return annotate();
   if (!running) running = (async () => {
     let s;
-    try { s = await fetchShop(); lastError = null; }
+    try { s = await fetchShop(); lastError = null; s.ver = APP_VERSION; }
     catch (e) { logErr('mağaza alınamadı', e.message); if (db.shop) { lastError = e.message; return; } throw e; }   // site çalışmıyorsa kayıttaki mağaza
     db.shop = s; save();
     const ids = [...new Set(s.entries.flatMap(e => e.items.filter(i => i.kind === 'br').map(i => i.id)))];
