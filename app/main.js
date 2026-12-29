@@ -188,6 +188,36 @@ ipcMain.handle('updateInstall', wrap(async () => {
   return true;
 }));
 ipcMain.handle('version', wrap(() => myVersion()));
+
+// ---- fortnite.gg "360° gör" eşleştirmesi ----
+// fortnite.gg kendi ürün numaralarını kullanıyor. Mağaza sayfasındaki İngilizce isim → numara listesini alıp,
+// bizim ürünün İngilizce adıyla eşleştiriyoruz. Günde bir (mağaza değişince) yenilenir.
+let ggCache = null;
+async function ggMap() {
+  if (ggCache && Date.now() - ggCache.at < 3 * 3600e3) return ggCache;
+  const [html, en] = await Promise.all([
+    (async u => { const r = await require('electron').net.fetch(u, { headers: { 'User-Agent': 'Mozilla/5.0' } }); return r.text(); })('https://fortnite.gg/shop'),
+    (async u => (await require('electron').net.fetch(u)).json())('https://fortnite-api.com/v2/shop?language=en')
+  ]);
+  const byName = {};
+  const re = /data-id=["'](\d+)["'][^>]*class=["'][^"']*fn-item-wrap[\s\S]*?class=["']fn-item-name["']>([^<]+)</g;
+  let m; while ((m = re.exec(html))) byName[m[2].trim().toLowerCase().replace(/&#0?39;|&apos;/g, "'").replace(/&amp;/g, '&').replace(/&quot;/g, '"')] = m[1];
+  const enName = {};   // ürün/paket id'si → İngilizce ad
+  for (const e of (en.data && en.data.entries) || []) {
+    if (e.bundle) enName[e.offerId] = e.bundle.name;
+    for (const x of e.brItems || []) enName[x.id] = x.name;
+    for (const x of e.tracks || []) enName[x.id] = x.title;
+    for (const x of [...(e.instruments || []), ...(e.cars || []), ...(e.legoKits || [])]) enName[x.id] = x.name;
+  }
+  ggCache = { at: Date.now(), byName, enName };
+  return ggCache;
+}
+async function ggFind(ids) {        // ids: önce paket (offerId), sonra parçalar
+  const g = await ggMap();
+  for (const id of ids) { const n = g.enName[id]; if (n && g.byName[n.toLowerCase()]) return g.byName[n.toLowerCase()]; }
+  return null;
+}
+ipcMain.handle('ggFind', wrap(ids => ggFind(ids)));
 ipcMain.handle('open', wrap(url => { if (/^https:\/\//.test(url)) shell.openExternal(url); }));
 
 app.whenReady().then(() => {

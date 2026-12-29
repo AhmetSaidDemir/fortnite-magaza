@@ -136,6 +136,22 @@ function mediaHTML(rar) {
   return `<div class="mtabs" id="mtabs"></div><div class="media ${rar ? 'rar-' + esc(rar) : ''}" id="media"></div>
     <div class="mnote muted" id="mnote"></div><div class="styles" id="styles"></div>`;
 }
+async function add360(ids, title) {
+  const r = await api.ggFind(ids).catch(() => null);
+  if (!r || !r.ok || !r.data || !$('mtabs')) return;
+  const b = document.createElement('button'); b.textContent = '🔄 360° gör'; b.className = 'b360';
+  b.onclick = () => open360(r.data, title);
+  $('mtabs').appendChild(b);
+}
+function open360(ggId, title) {
+  $('ggTitle').textContent = title + ' · 360°';
+  const box = $('ggBox'); box.innerHTML = '';
+  const w = document.createElement(window.IS_MOBILE ? 'iframe' : 'webview');
+  w.setAttribute('src', 'https://fortnite.gg/cosmetics?id=' + encodeURIComponent(ggId));
+  if (!window.IS_MOBILE) w.setAttribute('partition', 'persist:fngg');
+  box.appendChild(w); $('gg360').classList.remove('hidden');
+}
+$('ggClose').onclick = () => { $('gg360').classList.add('hidden'); $('ggBox').innerHTML = ''; };
 function setupMedia(img, items) {
   const media = $('media'), tabs = $('mtabs');
   const vids = items.filter(i => i.video);
@@ -206,7 +222,7 @@ async function openDetail(e) {
     </div>`;
   $('modal').classList.remove('hidden');
   const media = $('media');
-  setupMedia(e.img, e.items); bindSet();
+  setupMedia(e.img, e.items); bindSet(); add360([e.offerId, ...e.items.map(i => i.id)], e.name);
   $('mCart').onclick = async () => { await toggleCart(e); $('mCart').textContent = inCart(e.offerId) ? '✓ Sepette (çıkar)' : '🛒 Sepete ekle'; renderShop(); };
   const mw = $('mWatch'); if (mw) mw.onclick = async () => { await toggleWatch(m); mw.textContent = watched(m.id) ? '🔔 Takipte (bırak)' : '🔔 Takip et'; renderShop(); };
   body.querySelectorAll('[data-w]').forEach(b => b.onclick = async () => { const i = e.items[Number(b.dataset.w)]; await toggleWatch(i); b.classList.toggle('on', watched(i.id)); });
@@ -215,7 +231,7 @@ async function openDetail(e) {
 function closeModal() { $('modal').classList.add('hidden'); $('mBody').innerHTML = ''; }   // video da durur
 $('mClose').onclick = closeModal;
 $('modal').onclick = e => { if (e.target === $('modal')) closeModal(); };
-addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (!$('gg360').classList.contains('hidden')) $('ggClose').click(); else closeModal(); });
 
 // ---- Sepet ve takip işlemleri ----
 async function toggleCart(e) {
@@ -429,7 +445,7 @@ async function openCos(c) {
       </div>
     </div>`;
   $('modal').classList.remove('hidden');
-  setupMedia(c.img || c.icon, [c]); bindSet();
+  setupMedia(c.img || c.icon, [c]); bindSet(); add360([c.id], c.name);
   $('cWatch').onclick = async () => { await toggleWatch(c); $('cWatch').textContent = watched(c.id) ? '🔔 Takipte (bırak)' : '🔔 Takip et'; };
   const r = await api.history(c.id);
   const d = r.ok && r.data && r.data.dates || [];

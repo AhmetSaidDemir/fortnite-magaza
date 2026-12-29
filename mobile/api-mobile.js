@@ -5,7 +5,7 @@ window.IS_MOBILE = true;
 (function () {
 const API = 'https://fortnite-api.com';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const APP_VERSION = '1.4', APP_CODE = 5;   // her yeni APK'da ikisi de artar (APP_CODE = android versionCode)
+const APP_VERSION = '1.5', APP_CODE = 6;   // her yeni APK'da ikisi de artar (APP_CODE = android versionCode)
 const UPDATE_URL = 'https://raw.githubusercontent.com/AhmetSaidDemir/fortnite-magaza/main/update/version.json';
 const errors = [];   // son hatalar ("Claude ile kontrol et" raporu için)
 function logErr(...a) { errors.push(new Date().toLocaleString('tr-TR') + ' ' + a.join(' ')); if (errors.length > 20) errors.shift(); }
@@ -183,6 +183,36 @@ function annotate() {
   }), stale: lastError };
 }
 
+
+// ---- fortnite.gg "360° gör" eşleştirmesi ----
+// fortnite.gg kendi ürün numaralarını kullanıyor. Mağaza sayfasındaki İngilizce isim → numara listesini alıp,
+// bizim ürünün İngilizce adıyla eşleştiriyoruz. Günde bir (mağaza değişince) yenilenir.
+let ggCache = null;
+async function ggMap() {
+  if (ggCache && Date.now() - ggCache.at < 3 * 3600e3) return ggCache;
+  const [html, en] = await Promise.all([
+    (async u => (await fetch(u)).text())('https://fortnite.gg/shop'),
+    get('https://fortnite-api.com/v2/shop?language=en')
+  ]);
+  const byName = {};
+  const re = /data-id=["'](\d+)["'][^>]*class=["'][^"']*fn-item-wrap[\s\S]*?class=["']fn-item-name["']>([^<]+)</g;
+  let m; while ((m = re.exec(html))) byName[m[2].trim().toLowerCase().replace(/&#0?39;|&apos;/g, "'").replace(/&amp;/g, '&').replace(/&quot;/g, '"')] = m[1];
+  const enName = {};   // ürün/paket id'si → İngilizce ad
+  for (const e of (en.data && en.data.entries) || []) {
+    if (e.bundle) enName[e.offerId] = e.bundle.name;
+    for (const x of e.brItems || []) enName[x.id] = x.name;
+    for (const x of e.tracks || []) enName[x.id] = x.title;
+    for (const x of [...(e.instruments || []), ...(e.cars || []), ...(e.legoKits || [])]) enName[x.id] = x.name;
+  }
+  ggCache = { at: Date.now(), byName, enName };
+  return ggCache;
+}
+async function ggFind(ids) {        // ids: önce paket (offerId), sonra parçalar
+  const g = await ggMap();
+  for (const id of ids) { const n = g.enName[id]; if (n && g.byName[n.toLowerCase()]) return g.byName[n.toLowerCase()]; }
+  return null;
+}
+
 // ---- Arayüzün kullandığı köprü (bilgisayardaki preload.js ile aynı isimler) ----
 const wrap = fn => async (...a) => { try { return { ok: true, data: await fn(...a) }; } catch (e) { logErr('hata', e.message || String(e)); return { ok: false, error: e.message || String(e) }; } };
 const lists = () => { load(); return { cart: db.cart, watch: db.watch, balance: db.balance, exact: db.exact || { rate: null, margin: null }, rewardPct: db.rewardPct ?? 20 }; };
@@ -224,6 +254,7 @@ window.api = {
   updateCheck: wrap(async () => { const j = await get(UPDATE_URL + '?t=' + Date.now()); const a = j.android; return a && a.code > APP_CODE ? { version: a.version, notes: a.notes || [], apk: a.apk } : null; }),
   updateInstall: wrap(async () => { const j = await get(UPDATE_URL + '?t=' + Date.now()); if (j.android && j.android.apk) window.open(j.android.apk, '_blank'); return 'mobile'; }),
   version: wrap(() => APP_VERSION),
+  ggFind: wrap(ids => ggFind(ids)),
   onUpdated: fn => updatedFns.push(fn)
 };
 })();

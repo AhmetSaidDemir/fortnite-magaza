@@ -1,22 +1,20 @@
 {
   "pc": {
-    "version": "0.6.0",
+    "version": "0.6.1",
     "notes": [
-      "Ürün detayında tanıtım videosu artık hareketli olarak kendiliğinden dönüyor (\"Sesli\" ile sesini açabilirsin)",
-      "Ürünün bütün stilleri resimleriyle görünüyor, tıklayınca büyüyor",
-      "Bakılan ürünün setinden şu an mağazada olan diğer parçalar yanda listeleniyor"
+      "🔄 Detayda '360° gör' tuşu: karakteri fortnite.gg'nin oynatıcısında döndürerek izle (üstüne basınca durur)",
+      "Stiller ve aynı setten mağazadakiler önceki sürümde geldi"
     ],
     "bundle": "https://raw.githubusercontent.com/AhmetSaidDemir/fortnite-magaza/main/update/pc-bundle.json",
-    "sha256": "d51092bc17bf579ecf042fb7beacfbb1953ae926656285bc43928c53378c9903"
+    "sha256": "553290b039ad3e2b5003f17980e7c6882be0d952eab7140589ebad33ae72178a"
   },
   "android": {
-    "version": "1.4",
-    "code": 5,
+    "version": "1.5",
+    "code": 6,
     "apk": "https://github.com/AhmetSaidDemir/fortnite-magaza/raw/main/update/FortniteMagaza.apk",
     "notes": [
-      "Ürün detayında tanıtım videosu artık hareketli olarak kendiliğinden dönüyor (\"Sesli\" ile sesini açabilirsin)",
-      "Ürünün bütün stilleri resimleriyle görünüyor, tıklayınca büyüyor",
-      "Bakılan ürünün setinden şu an mağazada olan diğer parçalar yanda listeleniyor"
+      "🔄 Detayda '360° gör' tuşu: karakteri fortnite.gg'nin oynatıcısında döndürerek izle (üstüne basınca durur)",
+      "Stiller ve aynı setten mağazadakiler önceki sürümde geldi"
     ]
   }
 }

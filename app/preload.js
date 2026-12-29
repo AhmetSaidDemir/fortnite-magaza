@@ -22,5 +22,6 @@ contextBridge.exposeInMainWorld('api', {
   updateCheck: () => call('updateCheck'),
   updateInstall: () => call('updateInstall'),
   version: () => call('version'),
+  ggFind: ids => call('ggFind', ids),
   onUpdated: fn => ipcRenderer.on('updated', fn)
 });
