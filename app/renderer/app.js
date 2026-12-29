@@ -587,7 +587,11 @@ $('updBtn').onclick = async () => {
   if (window.IS_MOBILE) { toast('İnen dosyayı açıp "Yükle"ye bas. Verilerin silinmez.'); $('updBtn').disabled = false; $('updBtn').textContent = 'Tekrar indir'; }
   else toast('Güncellendi, uygulama yeniden başlıyor…');
 };
-setTimeout(checkUpdate, 3000); setInterval(checkUpdate, 6 * 3600e3);
+// Uygulama açıkken de yeni sürümü yakalamak için: açılışta, 10 dakikada bir ve pencereye geri dönünce bakar
+let lastUpd = 0;
+const updTick = () => { if (Date.now() - lastUpd < 60e3 || !$('updBar').classList.contains('hidden')) return; lastUpd = Date.now(); checkUpdate().catch(() => {}); };
+setTimeout(updTick, 3000); setInterval(updTick, 10 * 60e3);
+addEventListener('focus', updTick); document.addEventListener('visibilitychange', () => { if (!document.hidden) updTick(); });
 
 // ---- Başlangıç ----
 (async () => {
