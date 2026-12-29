@@ -190,32 +190,55 @@ ipcMain.handle('updateInstall', wrap(async () => {
 ipcMain.handle('version', wrap(() => myVersion()));
 
 // ---- fortnite.gg "360° gör" eşleştirmesi ----
-// fortnite.gg kendi ürün numaralarını kullanıyor. Mağaza sayfasındaki İngilizce isim → numara listesini alıp,
-// bizim ürünün İngilizce adıyla eşleştiriyoruz. Günde bir (mağaza değişince) yenilenir.
-let ggCache = null;
-async function ggMap() {
-  if (ggCache && Date.now() - ggCache.at < 3 * 3600e3) return ggCache;
-  const [html, en] = await Promise.all([
-    (async u => { const r = await require('electron').net.fetch(u, { headers: { 'User-Agent': 'Mozilla/5.0' } }); return r.text(); })('https://fortnite.gg/shop'),
-    (async u => (await require('electron').net.fetch(u)).json())('https://fortnite-api.com/v2/shop?language=en')
-  ]);
-  const byName = {};
-  const re = /data-id=["'](\d+)["'][^>]*class=["'][^"']*fn-item-wrap[\s\S]*?class=["']fn-item-name["']>([^<]+)</g;
-  let m; while ((m = re.exec(html))) byName[m[2].trim().toLowerCase().replace(/&#0?39;|&apos;/g, "'").replace(/&amp;/g, '&').replace(/&quot;/g, '"')] = m[1];
-  const enName = {};   // ürün/paket id'si → İngilizce ad
-  for (const e of (en.data && en.data.entries) || []) {
-    if (e.bundle) enName[e.offerId] = e.bundle.name;
-    for (const x of e.brItems || []) enName[x.id] = x.name;
-    for (const x of e.tracks || []) enName[x.id] = x.title;
-    for (const x of [...(e.instruments || []), ...(e.cars || []), ...(e.legoKits || [])]) enName[x.id] = x.name;
-  }
-  ggCache = { at: Date.now(), byName, enName };
-  return ggCache;
+// fortnite.gg kendi ürün numaralarını kullanıyor. Mağaza sayfasını görünmez gerçek bir tarayıcı penceresinde açıp
+// İngilizce isim → numara listesini çıkarıyoruz (çıplak istekle site eksik sayfa verebiliyor). Bizim ürünün İngilizce adıyla eşleşir.
+const CHROME_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+let ggCache = null, ggLoading = null;
+const ggNorm = n => String(n || '').trim().toLowerCase().replace(/[’‘]/g, "'").replace(/&#0?39;|&apos;/g, "'").replace(/&amp;/g, '&').replace(/&quot;/g, '"');
+async function ggNamesFromWindow() {
+  const { BrowserWindow } = require('electron');
+  const w = new BrowserWindow({ show: false, webPreferences: { partition: 'persist:fngg', sandbox: true, images: false } });
+  try {
+    await Promise.race([w.loadURL('https://fortnite.gg/shop', { userAgent: CHROME_UA }), new Promise((_, r) => setTimeout(() => r(new Error('fortnite.gg zaman aşımı')), 30000))]);
+    return await w.webContents.executeJavaScript(`[...document.querySelectorAll('a.fn-item-wrap[data-id]')].map(a => [a.dataset.id, (a.querySelector('.fn-item-name') || {}).textContent || ''])`);
+  } finally { w.destroy(); }
 }
-async function ggFind(ids) {        // ids: önce paket (offerId), sonra parçalar
-  const g = await ggMap();
-  for (const id of ids) { const n = g.enName[id]; if (n && g.byName[n.toLowerCase()]) return g.byName[n.toLowerCase()]; }
-  return null;
+async function ggNamesFromFetch() {
+  const html = await (await require('electron').net.fetch('https://fortnite.gg/shop', { headers: { 'User-Agent': CHROME_UA, 'Accept': 'text/html', 'Accept-Language': 'en-US,en;q=0.9' } })).text();
+  const out = [], re = /data-id=["'](\d+)["'][^>]*class=["'][^"']*fn-item-wrap[\s\S]*?class=["']fn-item-name["']>([^<]+)</g; let m;
+  while ((m = re.exec(html))) out.push([m[1], m[2]]);
+  return out;
+}
+async function ggMap(force) {
+  if (!force && ggCache && Date.now() - ggCache.at < 3 * 3600e3) return ggCache;
+  if (ggLoading) return ggLoading;
+  ggLoading = (async () => {
+    let pairs = [];
+    try { pairs = await ggNamesFromWindow(); } catch (e) { log('fortnite.gg penceresi', e.message); }
+    if (pairs.length < 50) { try { const p2 = await ggNamesFromFetch(); if (p2.length > pairs.length) pairs = p2; } catch (e) { log('fortnite.gg isteği', e.message); } }
+    const en = await (await require('electron').net.fetch('https://fortnite-api.com/v2/shop?language=en')).json();
+    const byName = {}; for (const [id, n] of pairs) byName[ggNorm(n)] = id;
+    const enName = {};
+    for (const e of (en.data && en.data.entries) || []) {
+      if (e.bundle) enName[e.offerId] = e.bundle.name;
+      for (const x of e.brItems || []) enName[x.id] = x.name;
+      for (const x of e.tracks || []) enName[x.id] = x.title;
+      for (const x of [...(e.instruments || []), ...(e.cars || []), ...(e.legoKits || [])]) enName[x.id] = x.name;
+    }
+    log('fortnite.gg eşleştirme', pairs.length, 'ürün');
+    ggCache = { at: Date.now(), byName, enName };
+    return ggCache;
+  })().finally(() => { ggLoading = null; });
+  return ggLoading;
+}
+// Sonuç: { id } bulunursa fortnite.gg numarası, bulunamazsa { search } ile aranacak İngilizce ad
+async function ggFind(ids) {
+  let g = await ggMap();
+  const look = () => { for (const id of ids) { const n = g.enName[id]; if (n && g.byName[ggNorm(n)]) return g.byName[ggNorm(n)]; } return null; };
+  let hit = look();
+  if (!hit && Date.now() - g.at > 10 * 60e3) { g = await ggMap(true); hit = look(); }   // site yeni güncellendiyse bir kez tazele
+  const firstName = ids.map(id => g.enName[id]).find(Boolean);
+  return hit ? { id: hit } : { search: firstName || '' };
 }
 ipcMain.handle('ggFind', wrap(ids => ggFind(ids)));
 ipcMain.handle('open', wrap(url => { if (/^https:\/\//.test(url)) shell.openExternal(url); }));

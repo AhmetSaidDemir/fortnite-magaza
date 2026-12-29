@@ -1,7 +1,7 @@
 {
   "name": "fn-magaza",
   "productName": "Fortnite Mağaza",
-  "version": "0.6.4",
+  "version": "0.6.5",
   "description": "Fortnite eşya mağazasını, sepeti ve takip listesini gösteren kişisel uygulama",
   "main": "bootstrap.js",
   "author": "Ahmet",

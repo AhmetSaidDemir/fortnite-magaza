@@ -173,16 +173,18 @@ function mediaHTML(rar) {
 }
 async function add360(ids, title) {
   const r = await api.ggFind(ids).catch(() => null);
-  if (!r || !r.ok || !r.data || !$('mtabs')) return;
+  if (!$('mtabs')) return;
+  const d = (r && r.ok && r.data) || { search: '' };
   const b = document.createElement('button'); b.textContent = '🔄 360° gör'; b.className = 'b360';
-  b.onclick = () => open360(r.data, title);
+  b.onclick = () => open360(d.id ? 'https://fortnite.gg/cosmetics?id=' + encodeURIComponent(d.id) : 'https://fortnite.gg/cosmetics?search=' + encodeURIComponent(d.search || title), title, !d.id);
   $('mtabs').appendChild(b);
 }
-function open360(ggId, title) {
+function open360(url, title, isSearch) {
   $('ggTitle').textContent = title + ' · 360°';
+  $('gg360').querySelector('.muted').textContent = isSearch ? "fortnite.gg'de arandı · ürüne tıkla" : "fortnite.gg'nin kendi sayfası · karakterin üstüne basınca durur";
   const box = $('ggBox'); box.innerHTML = '';
   const w = document.createElement(window.IS_MOBILE ? 'iframe' : 'webview');
-  w.setAttribute('src', 'https://fortnite.gg/cosmetics?id=' + encodeURIComponent(ggId));
+  w.setAttribute('src', url);
   if (!window.IS_MOBILE) w.setAttribute('partition', 'persist:fngg');
   box.appendChild(w); $('gg360').classList.remove('hidden');
 }

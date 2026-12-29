@@ -5,7 +5,7 @@ window.IS_MOBILE = true;
 (function () {
 const API = 'https://fortnite-api.com';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const APP_VERSION = '1.8', APP_CODE = 9;   // her yeni APK'da ikisi de artar (APP_CODE = android versionCode)
+const APP_VERSION = '1.9', APP_CODE = 10;   // her yeni APK'da ikisi de artar (APP_CODE = android versionCode)
 const UPDATE_URL = 'https://raw.githubusercontent.com/AhmetSaidDemir/fortnite-magaza/main/update/version.json';
 const errors = [];   // son hatalar ("Claude ile kontrol et" raporu için)
 function logErr(...a) { errors.push(new Date().toLocaleString('tr-TR') + ' ' + a.join(' ')); if (errors.length > 20) errors.shift(); }
@@ -186,32 +186,39 @@ function annotate() {
 
 
 // ---- fortnite.gg "360° gör" eşleştirmesi ----
-// fortnite.gg kendi ürün numaralarını kullanıyor. Mağaza sayfasındaki İngilizce isim → numara listesini alıp,
-// bizim ürünün İngilizce adıyla eşleştiriyoruz. Günde bir (mağaza değişince) yenilenir.
-let ggCache = null;
-async function ggMap() {
-  if (ggCache && Date.now() - ggCache.at < 3 * 3600e3) return ggCache;
-  const [html, en] = await Promise.all([
-    (async u => (await fetch(u)).text())('https://fortnite.gg/shop'),
-    get('https://fortnite-api.com/v2/shop?language=en')
-  ]);
-  const byName = {};
-  const re = /data-id=["'](\d+)["'][^>]*class=["'][^"']*fn-item-wrap[\s\S]*?class=["']fn-item-name["']>([^<]+)</g;
-  let m; while ((m = re.exec(html))) byName[m[2].trim().toLowerCase().replace(/&#0?39;|&apos;/g, "'").replace(/&amp;/g, '&').replace(/&quot;/g, '"')] = m[1];
-  const enName = {};   // ürün/paket id'si → İngilizce ad
-  for (const e of (en.data && en.data.entries) || []) {
-    if (e.bundle) enName[e.offerId] = e.bundle.name;
-    for (const x of e.brItems || []) enName[x.id] = x.name;
-    for (const x of e.tracks || []) enName[x.id] = x.title;
-    for (const x of [...(e.instruments || []), ...(e.cars || []), ...(e.legoKits || [])]) enName[x.id] = x.name;
-  }
-  ggCache = { at: Date.now(), byName, enName };
-  return ggCache;
+// fortnite.gg kendi ürün numaralarını kullanıyor: mağaza sayfasındaki İngilizce isim → numara listesiyle eşleştiriyoruz.
+const GG_UA = 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
+let ggCache = null, ggLoading = null;
+const ggNorm = n => String(n || '').trim().toLowerCase().replace(/[’‘]/g, "'").replace(/&#0?39;|&apos;/g, "'").replace(/&amp;/g, '&').replace(/&quot;/g, '"');
+async function ggMap(force) {
+  if (!force && ggCache && Date.now() - ggCache.at < 3 * 3600e3) return ggCache;
+  if (ggLoading) return ggLoading;
+  ggLoading = (async () => {
+    const [html, en] = await Promise.all([
+      fetch('https://fortnite.gg/shop', { headers: { 'User-Agent': GG_UA, 'Accept': 'text/html', 'Accept-Language': 'en-US,en;q=0.9' } }).then(r => r.text()).catch(() => ''),
+      get('https://fortnite-api.com/v2/shop?language=en')
+    ]);
+    const byName = {}, re = /data-id=["'](\d+)["'][^>]*class=["'][^"']*fn-item-wrap[\s\S]*?class=["']fn-item-name["']>([^<]+)</g; let m;
+    while ((m = re.exec(html))) byName[ggNorm(m[2])] = m[1];
+    const enName = {};
+    for (const e of (en.data && en.data.entries) || []) {
+      if (e.bundle) enName[e.offerId] = e.bundle.name;
+      for (const x of e.brItems || []) enName[x.id] = x.name;
+      for (const x of e.tracks || []) enName[x.id] = x.title;
+      for (const x of [...(e.instruments || []), ...(e.cars || []), ...(e.legoKits || [])]) enName[x.id] = x.name;
+    }
+    ggCache = { at: Date.now(), byName, enName };
+    return ggCache;
+  })().finally(() => { ggLoading = null; });
+  return ggLoading;
 }
-async function ggFind(ids) {        // ids: önce paket (offerId), sonra parçalar
-  const g = await ggMap();
-  for (const id of ids) { const n = g.enName[id]; if (n && g.byName[n.toLowerCase()]) return g.byName[n.toLowerCase()]; }
-  return null;
+async function ggFind(ids) {
+  let g = await ggMap();
+  const look = () => { for (const id of ids) { const n = g.enName[id]; if (n && g.byName[ggNorm(n)]) return g.byName[ggNorm(n)]; } return null; };
+  let hit = look();
+  if (!hit && Date.now() - g.at > 10 * 60e3) { g = await ggMap(true); hit = look(); }
+  const firstName = ids.map(id => g.enName[id]).find(Boolean);
+  return hit ? { id: hit } : { search: firstName || '' };
 }
 
 // ---- Arayüzün kullandığı köprü (bilgisayardaki preload.js ile aynı isimler) ----
