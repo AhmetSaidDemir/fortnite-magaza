@@ -5,7 +5,7 @@ window.IS_MOBILE = true;
 (function () {
 const API = 'https://fortnite-api.com';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const APP_VERSION = '1.7', APP_CODE = 8;   // her yeni APK'da ikisi de artar (APP_CODE = android versionCode)
+const APP_VERSION = '1.8', APP_CODE = 9;   // her yeni APK'da ikisi de artar (APP_CODE = android versionCode)
 const UPDATE_URL = 'https://raw.githubusercontent.com/AhmetSaidDemir/fortnite-magaza/main/update/version.json';
 const errors = [];   // son hatalar ("Claude ile kontrol et" raporu için)
 function logErr(...a) { errors.push(new Date().toLocaleString('tr-TR') + ' ' + a.join(' ')); if (errors.length > 20) errors.shift(); }

@@ -97,6 +97,7 @@ function renderShop() {
   $('shopMsg').classList.toggle('hidden', !!list.length); $('shopMsg').textContent = 'Bu filtreyle ürün yok.';
   $('shopInfo').textContent = `${list.length} ürün`;
   const sort = $('sortSel').value;
+  if (sort === 'vitrin') { renderVitrin(list, box); return; }
   if (sort !== 'shop') {
     const f = { newest: (a, b) => new Date(b.inDate) - new Date(a.inDate) || a.sectionIndex - b.sectionIndex || b.sort - a.sort,
       priceAsc: (a, b) => a.price - b.price, priceDesc: (a, b) => b.price - a.price,
@@ -114,6 +115,40 @@ function renderShop() {
     s.innerHTML = `<h3>${esc(name)}</h3>`; const g = document.createElement('div'); g.className = 'grid';
     es.forEach(e => g.appendChild(card(e))); s.appendChild(g); box.appendChild(s);
   }
+}
+// ---- Vitrin sırası ----
+// Ünlü anlaşmalar (yeni → eski), paketler (yeni → eski), diğer eşyalar, şarkılar, arabalar.
+// "Paket" = içinde kostüm olan teklif (tek kostüm de sayılır). "Yeni" = ilk kez mağazaya gelen.
+// Ünlü anlaşma: Epic'in serisi olanlar (Marvel, DC, Yıldızlar, Oyun Efsaneleri) ya da bilinen marka/dizi/anime adı geçenler
+const COLLAB_WORDS = ['marvel', 'dc ', 'star wars', 'yıldız savaşları', 'naruto', 'dragon ball', 'my hero', 'jujutsu', 'demon slayer', 'iblis avcısı',
+  'one piece', 'bleach', 'attack on titan', 'chainsaw', 'solo leveling', 'avatar', 'family guy', 'simpson', 'south park', 'futurama',
+  'spongebob', 'sünger bob', 'rick and morty', 'smiling friends', 'murder drones', 'dune', 'jumanji', 'yüzüklerin efendisi', 'lord of the rings',
+  'resident evil', 'street fighter', 'kingdom hearts', 'angry birds', 'tmnt', 'ninja kaplumbağa', 'godzilla', 'transformers', 'metal gear',
+  'tomb raider', "assassin's creed", 'witcher', 'cyberpunk', 'sonic the', 'nike', 'crocs', 'mschf', 'adidas', 'kardashian', 'tfue',
+  'harry potter', 'hogwarts', 'disney', 'pixar', 'muppet', 'stranger things', 'ghostbusters', 'terminator', 'john wick'];
+const isCollab = e => e.items.some(i => i.series) ||
+  COLLAB_WORDS.some(w => [e.section, e.name, ...e.items.map(i => i.setName || '')].join(' | ').toLocaleLowerCase('tr').includes(w));
+const isFresh = e => !e.prev && !e.unknownHistory;
+const VITRIN = [
+  ['Yeni ünlü anlaşmalar', e => isCollab(e) && isFresh(e)],
+  ['Ünlü anlaşmalar', e => isCollab(e)],
+  ['Yeni paketler', e => e.items.some(i => i.typeKey === 'outfit') && isFresh(e)],
+  ['Paketler', e => e.items.some(i => i.typeKey === 'outfit')],
+  ['Diğer eşyalar', e => e.typeKey !== 'track' && e.typeKey !== 'car' && !e.items.every(i => i.typeKey === 'track' || i.typeKey === 'car')],
+  ['Şarkılar', e => e.items.some(i => i.typeKey === 'track')],
+  ['Arabalar', () => true]
+];
+function renderVitrin(list, box) {
+  const groups = VITRIN.map(() => []);
+  for (const e of list.slice().sort((a, b) => a.sectionIndex - b.sectionIndex || b.sort - a.sort)) {
+    const k = VITRIN.findIndex(([, fn]) => fn(e)); groups[k].push(e);
+  }
+  groups.forEach((es, k) => {
+    if (!es.length) return;
+    const s = document.createElement('div'); s.className = 'section';
+    s.innerHTML = `<h3>${esc(VITRIN[k][0])} <span class="muted">${es.length}</span></h3>`; const g = document.createElement('div'); g.className = 'grid';
+    es.forEach(e => g.appendChild(card(e))); s.appendChild(g); box.appendChild(s);
+  });
 }
 ['q', 'typeSel', 'sortSel', 'newChk'].forEach(id => $(id).addEventListener(id === 'q' ? 'input' : 'change', renderShop));
 $('refreshBtn').onclick = () => { loadShop(true); loadPacks(true); };

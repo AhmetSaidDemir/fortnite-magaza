@@ -1,20 +1,20 @@
 {
   "pc": {
-    "version": "0.6.3",
+    "version": "0.6.4",
     "notes": [
-      "Stiller artık büyük ve net: mağazadaki her görünüm tam boy (Epic'in 2048px görselleri)",
-      "Uygulama açıkken de güncellemeyi yakalar"
+      "Yeni 'Vitrin' sırası: yeni ünlü anlaşmalar → eski ünlü anlaşmalar → yeni paketler → eski paketler → diğer eşyalar → şarkılar → arabalar",
+      "Stiller büyük ve net"
     ],
     "bundle": "https://raw.githubusercontent.com/AhmetSaidDemir/fortnite-magaza/main/update/pc-bundle.json",
-    "sha256": "d62a34bc0627560ae3a9188b88257154657a802919ff52f4ba61460ee92af1e0"
+    "sha256": "0c1bb9aaf412290c57265cac1c1bf5772058f37ec206cf80ab8444b7e8702504"
   },
   "android": {
-    "version": "1.7",
-    "code": 8,
+    "version": "1.8",
+    "code": 9,
     "apk": "https://github.com/AhmetSaidDemir/fortnite-magaza/raw/main/update/FortniteMagaza.apk",
     "notes": [
-      "Stiller artık büyük ve net: mağazadaki her görünüm tam boy (Epic'in 2048px görselleri)",
-      "Uygulama açıkken de güncellemeyi yakalar"
+      "Yeni 'Vitrin' sırası: yeni ünlü anlaşmalar → eski ünlü anlaşmalar → yeni paketler → eski paketler → diğer eşyalar → şarkılar → arabalar",
+      "Stiller büyük ve net"
     ]
   }
 }
