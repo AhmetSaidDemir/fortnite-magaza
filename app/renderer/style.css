@@ -138,6 +138,10 @@ nav button.on svg { color: #c4b5fd; }
 .sopt { flex: none; width: 86px; padding: 4px; border-radius: 12px; background: #ffffff0d; display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .sopt img { width: 76px; height: 76px; object-fit: cover; border-radius: 9px; background: radial-gradient(circle at 50% 35%, #4b3a8f, #1a1440 75%); }
 .sopt span { font-size: 11px; color: var(--muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sopt.big { width: 150px; } .sopt.big img { width: 140px; height: 140px; object-fit: contain; }
+.smallimg { aspect-ratio: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; }
+.media .smallimg img { width: 128px; height: 128px; border-radius: 14px; }
+.smallimg span { font-size: 12px; color: #cfc8ea; }
 .sopt.on { background: var(--accent); } .sopt.on span { color: #fff; }
 
 .setbox { margin-top: 18px; }

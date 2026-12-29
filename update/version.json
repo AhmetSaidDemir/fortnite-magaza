@@ -1,20 +1,20 @@
 {
   "pc": {
-    "version": "0.6.2",
+    "version": "0.6.3",
     "notes": [
-      "Uygulama açıkken de yeni sürümü yakalar (10 dakikada bir bakar), kapatıp açmana gerek kalmaz",
-      "🔄 360° gör tuşu (önceki sürüm)"
+      "Stiller artık büyük ve net: mağazadaki her görünüm tam boy (Epic'in 2048px görselleri)",
+      "Uygulama açıkken de güncellemeyi yakalar"
     ],
     "bundle": "https://raw.githubusercontent.com/AhmetSaidDemir/fortnite-magaza/main/update/pc-bundle.json",
-    "sha256": "faaaa5e8e23badec5c7655429f079dc24744dd223ef8260e089426c1f1f794c6"
+    "sha256": "d62a34bc0627560ae3a9188b88257154657a802919ff52f4ba61460ee92af1e0"
   },
   "android": {
-    "version": "1.6",
-    "code": 7,
+    "version": "1.7",
+    "code": 8,
     "apk": "https://github.com/AhmetSaidDemir/fortnite-magaza/raw/main/update/FortniteMagaza.apk",
     "notes": [
-      "Uygulama açıkken de yeni sürümü yakalar (10 dakikada bir bakar), kapatıp açmana gerek kalmaz",
-      "🔄 360° gör tuşu (önceki sürüm)"
+      "Stiller artık büyük ve net: mağazadaki her görünüm tam boy (Epic'in 2048px görselleri)",
+      "Uygulama açıkken de güncellemeyi yakalar"
     ]
   }
 }

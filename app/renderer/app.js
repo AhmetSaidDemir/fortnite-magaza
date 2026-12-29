@@ -152,12 +152,13 @@ function open360(ggId, title) {
   box.appendChild(w); $('gg360').classList.remove('hidden');
 }
 $('ggClose').onclick = () => { $('gg360').classList.add('hidden'); $('ggBox').innerHTML = ''; };
-function setupMedia(img, items) {
+function setupMedia(img, items, renders) {
   const media = $('media'), tabs = $('mtabs');
   const vids = items.filter(i => i.video);
   const show = (kind, arg) => {
     tabs.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.k === kind + (arg ?? '')));
     if (kind === 'img') media.innerHTML = `<img src="${esc(arg || img)}">`;
+    else if (kind === 'small') media.innerHTML = `<div class="smallimg"><img src="${esc(arg)}"><span>Epic bu stil için sadece küçük resim veriyor</span></div>`;
     else media.innerHTML = `<iframe src="${ytSrc(vids[arg].video, kind === 'snd')}" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe>`;
     media.dataset.vid = vids.length ? vids[kind === 'img' ? 0 : arg].video : '';
   };
@@ -169,13 +170,20 @@ function setupMedia(img, items) {
   tabs.querySelectorAll('button').forEach(b => b.onclick = () => b.dataset.a === 'img' ? show('img') : show(b.dataset.a, Number(b.dataset.i)));
   if (vids.length) { show('live', 0); $('mnote').innerHTML = 'Tanıtım videosu (Epic). Dansların müziği "Sesli"de. Açılmazsa <a href="#" id="ytOut">YouTube\'da aç</a>.'; $('ytOut').onclick = ev => { ev.preventDefault(); api.open('https://www.youtube.com/watch?v=' + (media.dataset.vid || vids[0].video)); }; }
   else show('img');
-  // Stiller
+  // Stiller: mağazada her stilin büyük görseli varsa onlar, yoksa Epic'in küçük stil ikonları (büyütülmeden)
+  const big = (renders || []).length > 1 ? renders : [];
   const withVar = items.filter(i => i.variants && i.variants.length);
-  if (!withVar.length) return;
-  $('styles').innerHTML = '<h4>Stiller</h4>' + withVar.map(i => i.variants.map(v => `
+  if (!big.length && !withVar.length) return;
+  let html = '<h4>Stiller</h4>';
+  if (big.length) html += `<div class="srow big">${big.map((u, k) => `<button class="sopt big" data-img="${esc(u)}"><img loading="lazy" src="${esc(u)}"><span>Görünüm ${k + 1}</span></button>`).join('')}</div>`;
+  html += withVar.map(i => i.variants.map(v => `
     <div class="sgroup"><div class="muted">${withVar.length > 1 ? esc(i.name) + ' · ' : ''}${esc(v.type || 'Stil')} (${v.options.length})</div>
-      <div class="srow">${v.options.map(o => `<button class="sopt" data-img="${esc(o.img)}" title="${esc(o.name)}"><img loading="lazy" src="${esc(o.img)}"><span>${esc(o.name)}</span></button>`).join('')}</div></div>`).join('')).join('');
-  $('styles').querySelectorAll('.sopt').forEach(b => b.onclick = () => { show('img', b.dataset.img); $('styles').querySelectorAll('.sopt').forEach(x => x.classList.toggle('on', x === b)); media.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
+      <div class="srow">${v.options.map(o => `<button class="sopt" data-small="${esc(o.img)}" title="${esc(o.name)}"><img loading="lazy" src="${esc(o.img)}"><span>${esc(o.name)}</span></button>`).join('')}</div></div>`).join('')).join('');
+  $('styles').innerHTML = html;
+  $('styles').querySelectorAll('.sopt').forEach(b => b.onclick = () => {
+    if (b.dataset.img) show('img', b.dataset.img); else show('small', b.dataset.small);
+    $('styles').querySelectorAll('.sopt').forEach(x => x.classList.toggle('on', x === b)); media.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  });
 }
 
 // ---- Aynı setten şu an mağazada olanlar (detayın yanında) ----
@@ -222,7 +230,7 @@ async function openDetail(e) {
     </div>`;
   $('modal').classList.remove('hidden');
   const media = $('media');
-  setupMedia(e.img, e.items); bindSet(); add360([e.offerId, ...e.items.map(i => i.id)], e.name);
+  setupMedia(e.img, e.items, e.renders); bindSet(); add360([e.offerId, ...e.items.map(i => i.id)], e.name);
   $('mCart').onclick = async () => { await toggleCart(e); $('mCart').textContent = inCart(e.offerId) ? '✓ Sepette (çıkar)' : '🛒 Sepete ekle'; renderShop(); };
   const mw = $('mWatch'); if (mw) mw.onclick = async () => { await toggleWatch(m); mw.textContent = watched(m.id) ? '🔔 Takipte (bırak)' : '🔔 Takip et'; renderShop(); };
   body.querySelectorAll('[data-w]').forEach(b => b.onclick = async () => { const i = e.items[Number(b.dataset.w)]; await toggleWatch(i); b.classList.toggle('on', watched(i.id)); });

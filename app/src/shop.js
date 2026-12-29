@@ -40,6 +40,7 @@ function shapeEntry(e) {
     sort: e.sortPriority || 0,
     colors: e.colors || null,
     giftable: !!e.giftable,
+    renders: ((e.newDisplayAsset && e.newDisplayAsset.renderImages) || []).map(r => r.image).filter(Boolean),   // her stil için büyük (2048px) mağaza görseli
     items
   };
 }
