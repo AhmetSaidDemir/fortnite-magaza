@@ -1,20 +1,20 @@
 {
   "pc": {
-    "version": "0.6.9",
+    "version": "0.7.0",
     "notes": [
-      "Sezon sekmesi: Savaş Bileti'nin 8 kostümü ve bu ayın Tayfa paketi artık resimleriyle direkt sekmede (Epic sayfası açılmıyor)",
-      "Kostüme basınca normal detay ekranı açılır"
+      "Her eşyada (mağaza, kozmetikler, bilet) fortnite.gg'deki hareketli görünüm detayın içinde direkt açılır: dönen karakter, dans, kazma, pet",
+      "Bilette karaktere basınca o karakterin sayfası açılır (kazma, sırt süsü, dans, kaplama...)"
     ],
-    "bundle": "https://raw.githubusercontent.com/AhmetSaidDemir/fortnite-magaza/main/update/pc-bundle-0.6.9.json",
-    "sha256": "4b73d22e084d0c6400660cf605c009800b1dc87fb365d7eb7d1b4f62ef12bfe4"
+    "bundle": "https://raw.githubusercontent.com/AhmetSaidDemir/fortnite-magaza/main/update/pc-bundle-0.7.0.json",
+    "sha256": "05b889b0533d5ae0682173b18ce93d67bf4c2564a176d29eb54a64884b040f6e"
   },
   "android": {
-    "version": "2.3",
-    "code": 14,
+    "version": "2.4",
+    "code": 15,
     "apk": "https://github.com/AhmetSaidDemir/fortnite-magaza/raw/main/update/FortniteMagaza.apk",
     "notes": [
-      "Sezon sekmesi: Savaş Bileti'nin 8 kostümü ve bu ayın Tayfa paketi artık resimleriyle direkt sekmede (Epic sayfası açılmıyor)",
-      "Kostüme basınca normal detay ekranı açılır"
+      "Her eşyada (mağaza, kozmetikler, bilet) fortnite.gg'deki hareketli görünüm detayın içinde direkt açılır: dönen karakter, dans, kazma, pet",
+      "Bilette karaktere basınca o karakterin sayfası açılır (kazma, sırt süsü, dans, kaplama...)"
     ]
   }
 }

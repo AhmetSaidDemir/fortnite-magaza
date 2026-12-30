@@ -114,6 +114,7 @@ nav button.on svg { color: #c4b5fd; }
 .det { display: grid; grid-template-columns: 1.1fr 1fr; gap: 26px; }
 .media { border-radius: 16px; overflow: hidden; background: radial-gradient(circle at 50% 35%, var(--c1, #4b3a8f), var(--c2, #1a1440) 75%); }
 .media img { width: 100%; display: block; }
+.media .ggview { width: 100%; height: min(74vh, 660px); aspect-ratio: auto; border: 0; display: flex; background: #111; }
 .media iframe { width: 100%; aspect-ratio: 16/9; border: 0; display: block; background: #000; }
 .mtabs { display: flex; gap: 6px; margin: 0 0 10px; flex-wrap: wrap; }
 .mtabs button { padding: 6px 12px; font-size: 13px; }
@@ -186,7 +187,8 @@ nav button.on svg { color: #c4b5fd; }
 .scard h4 { margin: 8px 0 0; font-size: 13px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .4px; }
 .sitems { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; width: 100%; }
 .sitem { padding: 6px; border-radius: 12px; background: #ffffff0d; display: flex; flex-direction: column; gap: 3px; text-align: left; }
-.sitem:hover { background: #ffffff1a; }
+.sitem:hover { background: #ffffff1a; } .sitem.on { background: var(--accent); }
+.bppage { width: 100%; margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
 .sitem img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 9px; background: radial-gradient(circle at 50% 35%, #4b3a8f, #1a1440 75%); }
 .sitem b { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .sitem span { font-size: 11px; color: var(--muted); }
 

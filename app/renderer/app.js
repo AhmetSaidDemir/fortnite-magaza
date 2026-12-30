@@ -141,6 +141,20 @@ async function loadSeason(force) {
 $('seasonReload').onclick = () => loadSeason(true);
 function tlFor(vp) { const c = typeof cheapest === 'function' && packs ? cheapest(vp) : null; return c && c.total ? fmtTL(c.total) : ''; }
 const itemGrid = arr => arr && arr.length ? `<div class="sitems">${arr.map((c, k) => `<button class="sitem" data-k="${k}"><img loading="lazy" src="${esc(c.img || c.icon)}"><b>${esc(c.name)}</b><span>${esc(c.type || '')}</span></button>`).join('')}</div>` : '';
+// Biletteki bir karakterin sayfası: aynı setten, aynı sezonda gelen eşyalar (kazma, sırt süsü, dans, kaplama...)
+async function showBpPage(card, c, btn) {
+  card.querySelectorAll('.sitems > .sitem').forEach(x => x.classList.toggle('on', x === btn));
+  let pg = card.querySelector('.bppage'); if (!pg) { pg = document.createElement('div'); pg.className = 'bppage'; card.appendChild(pg); }
+  pg.innerHTML = '<div class="muted">Sayfa yükleniyor…</div>';
+  if (!cos) { const r = await api.cosmetics(false); if (r.ok) { cos = r.data.items; cosAt = r.data.at; cosNew = new Set(r.data.newIds || []); } }
+  const order = { outfit: 0, backpack: 1, pickaxe: 2, glider: 3, contrail: 4, emote: 5, wrap: 6, spray: 7, emoji: 8, loadingscreen: 9, music: 10 };
+  const items = (cos || []).filter(x => x.id === c.id || (c.setKey && x.setKey === c.setKey && x.intro === c.intro))
+    .sort((a, b) => (order[a.typeKey] ?? 50) - (order[b.typeKey] ?? 50));
+  if (!items.length) items.push(c);
+  pg.innerHTML = `<h4>${esc(c.name)} sayfası · ${items.length} eşya</h4>${itemGrid(items)}`;
+  pg.querySelectorAll('.sitem').forEach(b => b.onclick = () => openCos(items[+b.dataset.k]));
+  pg.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
 function renderSeason() {
   const d = seasonData, box = $('seasonBox'); clearInterval(seasonTimer);
   let h = '';
@@ -160,8 +174,10 @@ function renderSeason() {
   if (d.news.length) h += `<h3 class="shead">Oyun içi haberler</h3><div class="newsgrid">${d.news.map(n => `<div class="news">${n.img ? `<img loading="lazy" src="${esc(n.img)}">` : ''}<b>${esc(n.title)}</b><p>${esc(n.body)}</p></div>`).join('')}</div>`;
   if (!d.end && !d.bpVP && !d.crewTL && !d.news.length) h = '<div class="msg">Epic\'in sayfalarından bilgi okunamadı. ⟳ ile tekrar dene.</div>';
   box.innerHTML = h;
-  box.querySelectorAll('.scard').forEach(card => { const arr = card.querySelector('h3').textContent.includes('Tayfa') ? d.crewItems : d.bpItems;
-    card.querySelectorAll('.sitem').forEach(b => b.onclick = () => openCos(arr[+b.dataset.k])); });
+  box.querySelectorAll('.scard').forEach(card => {
+    const isCrew = card.querySelector('h3').textContent.includes('Tayfa'), arr = isCrew ? d.crewItems : d.bpItems;
+    card.querySelectorAll('.sitems > .sitem').forEach(b => b.onclick = () => isCrew ? openCos(arr[+b.dataset.k]) : showBpPage(card, arr[+b.dataset.k], b));
+  });
   const tick = () => { const el = $('seasonLeft'); if (!el) return clearInterval(seasonTimer); let ms = d.end - Date.now(); if (ms < 0) { el.textContent = 'Sezon bitti, yeni sezon bilgisi bekleniyor'; return; }
     const dd = Math.floor(ms / 864e5), hh = Math.floor(ms / 36e5) % 24, mm = Math.floor(ms / 6e4) % 60;
     el.innerHTML = `<b>${dd}</b><span>gün</span><b>${hh}</b><span>saat</span><b>${mm}</b><span>dakika</span>`; };
@@ -223,13 +239,19 @@ function mediaHTML(rar) {
   return `<div class="mtabs" id="mtabs"></div><div class="media ${rar ? 'rar-' + esc(rar) : ''}" id="media"></div>
     <div class="mnote muted" id="mnote"></div><div class="styles" id="styles"></div>`;
 }
+// fortnite.gg'deki görünüm (dönen karakter, dans, kazma savurma, pet...) detay penceresinin içinde, ilk sekme olarak
 async function add360(ids, title) {
+  const media = $('media'), tabs = $('mtabs'); if (!media || !tabs) return;
   const r = await api.ggFind(ids).catch(() => null);
-  if (!$('mtabs')) return;
+  if ($('media') !== media) return;                               // bu arada başka ürün açıldı
   const d = (r && r.ok && r.data) || { search: '' };
-  const b = document.createElement('button'); b.textContent = '🔄 360° gör'; b.className = 'b360';
-  b.onclick = () => open360(d.id ? 'https://fortnite.gg/cosmetics?id=' + encodeURIComponent(d.id) : 'https://fortnite.gg/cosmetics?search=' + encodeURIComponent(d.search || title), title, !d.id);
-  $('mtabs').appendChild(b);
+  const url = d.id ? 'https://fortnite.gg/cosmetics?id=' + encodeURIComponent(d.id) : 'https://fortnite.gg/cosmetics?search=' + encodeURIComponent(d.search || title);
+  if (!tabs.children.length) tabs.innerHTML = `<button data-k="img">Görsel</button>`, tabs.firstChild.onclick = () => { media._touched = true; media._show('img'); };
+  const b = document.createElement('button'); b.className = 'b360'; b.dataset.k = 'gg';
+  b.textContent = d.id ? '🔄 Hareketli (fortnite.gg)' : '🔎 fortnite.gg\'de ara';
+  b.onclick = () => { media._touched = true; media._show('gg', url); };
+  tabs.prepend(b);
+  if (d.id && !media._touched) media._show('gg', url);          // bulunduysa direkt onu göster
 }
 function openWeb(url, title, sub) {
   $('ggTitle').textContent = title; $('gg360').querySelector('.muted').textContent = sub || '';
@@ -252,18 +274,22 @@ function setupMedia(img, items, renders) {
   const media = $('media'), tabs = $('mtabs');
   const vids = items.filter(i => i.video);
   const show = (kind, arg) => {
-    tabs.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.k === kind + (arg ?? '')));
+    const key = kind === 'gg' ? 'gg' : kind + (arg ?? '');
+    tabs.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.k === key));
     if (kind === 'img') media.innerHTML = `<img src="${esc(arg || img)}">`;
+    else if (kind === 'gg') { media.innerHTML = ''; const w = document.createElement(window.IS_MOBILE ? 'iframe' : 'webview'); w.className = 'ggview';
+      w.setAttribute('src', arg); if (!window.IS_MOBILE) w.setAttribute('partition', 'persist:fngg'); media.appendChild(w); }
     else if (kind === 'small') media.innerHTML = `<div class="smallimg"><img src="${esc(arg)}"><span>Epic bu stil için sadece küçük resim veriyor</span></div>`;
     else media.innerHTML = `<iframe src="${ytSrc(vids[arg].video, kind === 'snd')}" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe>`;
-    media.dataset.vid = vids.length ? vids[kind === 'img' ? 0 : arg].video : '';
+    media.dataset.vid = vids.length && (kind === 'live' || kind === 'snd') ? vids[arg].video : (vids[0] ? vids[0].video : '');
   };
+  media._show = show; media._touched = false;
   const btns = [];
   vids.forEach((v, i) => { btns.push(`<button data-k="live${i}" data-a="live" data-i="${i}">▶ Canlı${vids.length > 1 ? ' · ' + esc(v.name) : ''}</button>`); });
   if (vids.length) btns.push(`<button data-k="snd0" data-a="snd" data-i="0">🔊 Sesli</button>`);
   btns.push(`<button data-k="img" data-a="img">Görsel</button>`);
   tabs.innerHTML = btns.length > 1 ? btns.join('') : '';
-  tabs.querySelectorAll('button').forEach(b => b.onclick = () => b.dataset.a === 'img' ? show('img') : show(b.dataset.a, Number(b.dataset.i)));
+  tabs.querySelectorAll('button').forEach(b => b.onclick = () => { media._touched = true; b.dataset.a === 'img' ? show('img') : show(b.dataset.a, Number(b.dataset.i)); });
   if (vids.length) { show('live', 0); $('mnote').innerHTML = 'Tanıtım videosu (Epic). Dansların müziği "Sesli"de. Açılmazsa <a href="#" id="ytOut">YouTube\'da aç</a>.'; $('ytOut').onclick = ev => { ev.preventDefault(); api.open('https://www.youtube.com/watch?v=' + (media.dataset.vid || vids[0].video)); }; }
   else show('img');
   // Stiller: mağazada her stilin büyük görseli varsa onlar, yoksa Epic'in küçük stil ikonları (büyütülmeden)
@@ -276,7 +302,7 @@ function setupMedia(img, items, renders) {
     <div class="sgroup"><div class="muted">${withVar.length > 1 ? esc(i.name) + ' · ' : ''}${esc(v.type || 'Stil')} (${v.options.length})</div>
       <div class="srow">${v.options.map(o => `<button class="sopt" data-small="${esc(o.img)}" title="${esc(o.name)}"><img loading="lazy" src="${esc(o.img)}"><span>${esc(o.name)}</span></button>`).join('')}</div></div>`).join('')).join('');
   $('styles').innerHTML = html;
-  $('styles').querySelectorAll('.sopt').forEach(b => b.onclick = () => {
+  $('styles').querySelectorAll('.sopt').forEach(b => b.onclick = () => { media._touched = true;
     if (b.dataset.img) show('img', b.dataset.img); else show('small', b.dataset.small);
     $('styles').querySelectorAll('.sopt').forEach(x => x.classList.toggle('on', x === b)); media.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   });

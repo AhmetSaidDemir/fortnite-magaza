@@ -5,7 +5,7 @@ window.IS_MOBILE = true;
 (function () {
 const API = 'https://fortnite-api.com';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const APP_VERSION = '2.3', APP_CODE = 14;   // her yeni APK'da ikisi de artar (APP_CODE = android versionCode)
+const APP_VERSION = '2.4', APP_CODE = 15;   // her yeni APK'da ikisi de artar (APP_CODE = android versionCode)
 const UPDATE_URL = 'https://raw.githubusercontent.com/AhmetSaidDemir/fortnite-magaza/main/update/version.json';
 // GitHub'ın normal adresi ~5 dk önbellekli; API adresi anında güncel. Önce API, olmazsa normal adres.
 async function updJson() {
@@ -212,25 +212,59 @@ async function ggMap(force) {
     ]);
     const byName = {}, re = /data-id=["'](\d+)["'][^>]*class=["'][^"']*fn-item-wrap[\s\S]*?class=["']fn-item-name["']>([^<]+)</g; let m;
     while ((m = re.exec(html))) byName[ggNorm(m[2])] = m[1];
-    const enName = {};
+    const enName = {}, enType = {};
     for (const e of (en.data && en.data.entries) || []) {
       if (e.bundle) enName[e.offerId] = e.bundle.name;
-      for (const x of e.brItems || []) enName[x.id] = x.name;
+      for (const x of e.brItems || []) { enName[x.id] = x.name; enType[x.id] = x.type && x.type.value; }
       for (const x of e.tracks || []) enName[x.id] = x.title;
       for (const x of [...(e.instruments || []), ...(e.cars || []), ...(e.legoKits || [])]) enName[x.id] = x.name;
     }
-    ggCache = { at: Date.now(), byName, enName };
+    ggCache = { at: Date.now(), byName, enName, enType };
     return ggCache;
   })().finally(() => { ggLoading = null; });
   return ggLoading;
 }
-async function ggFind(ids) {
+
+// fortnite.gg'nin genel eşya listesi (sitenin kendi arama sayfası bunu kullanıyor): sadece doğru sayfayı bulmak için isim → numara
+let ggAll = null, ggAllLoading = null;
+async function ggAllMap(getText) {
+  if (ggAll && Date.now() - ggAll.at < 12 * 3600e3) return ggAll;
+  if (ggAllLoading) return ggAllLoading;
+  ggAllLoading = (async () => {
+    const j = JSON.parse(await getText('https://fortnite.gg/data/items/all.en.json'));
+    let id = 0; const ids = j[1].map(d => (id += d)), names = j[15], types = j[2], byName = {}, typeOf = {};
+    ids.forEach((x, i) => { const k = ggNorm(names[i]); (byName[k] = byName[k] || []).push(x); typeOf[x] = types[i]; });
+    ggAll = { at: Date.now(), byName, typeOf };
+    return ggAll;
+  })().finally(() => { ggAllLoading = null; });
+  return ggAllLoading;
+}
+// fortnite.gg tür numarası ↔ Epic türü: mağazada eşleşen ürünlerden öğrenilir (outfit=1 baştan bilinir)
+const ggTypeLearn = { 1: 'outfit' };
+async function ggFindAny(ids, getText, getJson) {
   let g = await ggMap();
   const look = () => { for (const id of ids) { const n = g.enName[id]; if (n && g.byName[ggNorm(n)]) return g.byName[ggNorm(n)]; } return null; };
   let hit = look();
   if (!hit && Date.now() - g.at > 10 * 60e3) { g = await ggMap(true); hit = look(); }
-  const firstName = ids.map(id => g.enName[id]).find(Boolean);
-  return hit ? { id: hit } : { search: firstName || '' };
+  let all = null; try { all = await ggAllMap(getText); } catch (e) {}
+  if (all) for (const id of ids) { const ggid = (g.enName[id] && g.byName[ggNorm(g.enName[id])]); if (ggid && g.enType && g.enType[id]) ggTypeLearn[all.typeOf[ggid]] = g.enType[id]; }
+  if (hit) return { id: hit };
+  // mağazada değil: Epic'ten İngilizce adını ve türünü al, genel listede ara
+  let en = null;
+  try { const j = await getJson('https://fortnite-api.com/v2/cosmetics/br/search/ids?' + ids.map(i => 'id=' + encodeURIComponent(i)).join('&') + '&language=en'); en = (j && j.data || [])[0]; } catch (e) {}
+  const name = (en && en.name) || ids.map(id => g.enName[id]).find(Boolean) || '';
+  if (all && name) {
+    const cands = all.byName[ggNorm(name)] || [];
+    if (cands.length === 1) return { id: cands[0] };
+    if (cands.length > 1 && en) { const want = en.type && en.type.value;
+      const m = cands.filter(c => ggTypeLearn[all.typeOf[c]] === want); if (m.length === 1) return { id: m[0] };
+      if (want === 'outfit') { const o = cands.filter(c => all.typeOf[c] === 1); if (o.length) return { id: o[o.length - 1] }; } }
+  }
+  return { search: name };
+}
+async function ggFind(ids) {
+  const getText = async u => { const r = await fetch(u, { headers: { 'User-Agent': GG_UA, 'Referer': 'https://fortnite.gg/cosmetics' } }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); };
+  return ggFindAny(ids, getText, u => get(u).catch(() => null));
 }
 
 
