@@ -5,8 +5,13 @@ window.IS_MOBILE = true;
 (function () {
 const API = 'https://fortnite-api.com';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const APP_VERSION = '2.0', APP_CODE = 11;   // her yeni APK'da ikisi de artar (APP_CODE = android versionCode)
+const APP_VERSION = '2.1', APP_CODE = 12;   // her yeni APK'da ikisi de artar (APP_CODE = android versionCode)
 const UPDATE_URL = 'https://raw.githubusercontent.com/AhmetSaidDemir/fortnite-magaza/main/update/version.json';
+// GitHub'ın normal adresi ~5 dk önbellekli; API adresi anında güncel. Önce API, olmazsa normal adres.
+async function updJson() {
+  try { return await get('https://api.github.com/repos/AhmetSaidDemir/fortnite-magaza/contents/update/version.json?ref=main&t=' + Date.now(), { headers: { Accept: 'application/vnd.github.raw+json' } }); }
+  catch (e) { return get(UPDATE_URL + '?t=' + Date.now()); }
+}
 const errors = [];   // son hatalar ("Claude ile kontrol et" raporu için)
 function logErr(...a) { errors.push(new Date().toLocaleString('tr-TR') + ' ' + a.join(' ')); if (errors.length > 20) errors.shift(); }
 async function get(url, opts = {}) {
@@ -266,8 +271,8 @@ window.api = {
     return { report };
   }),
   // Otomatik güncelleme: GitHub'daki version.json'da daha yeni APK varsa şerit çıkar; Güncelle → APK iner, Android "yükle" sorar
-  updateCheck: wrap(async () => { const j = await get(UPDATE_URL + '?t=' + Date.now()); const a = j.android; return a && a.code > APP_CODE ? { version: a.version, notes: a.notes || [], apk: a.apk } : null; }),
-  updateInstall: wrap(async () => { const j = await get(UPDATE_URL + '?t=' + Date.now()); if (j.android && j.android.apk) window.open(j.android.apk, '_blank'); return 'mobile'; }),
+  updateCheck: wrap(async () => { const j = await updJson(); const a = j.android; return a && a.code > APP_CODE ? { version: a.version, notes: a.notes || [], apk: a.apk } : null; }),
+  updateInstall: wrap(async () => { const j = await updJson(); if (j.android && j.android.apk) window.open(j.android.apk, '_blank'); return 'mobile'; }),
   version: wrap(() => APP_VERSION),
   ggFind: wrap(ids => ggFind(ids)),
   onUpdated: fn => updatedFns.push(fn)

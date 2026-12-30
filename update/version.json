@@ -1,20 +1,20 @@
 {
   "pc": {
-    "version": "0.6.6",
+    "version": "0.6.7",
     "notes": [
-      "Yeni filtre: 'Dünden farklı' — dünkü mağazada olmayıp bugün gelenler",
-      "360° gör her üründe"
+      "Sol altta 'Güncelleme var mı?' tuşu: basınca hemen bakar (telefonda üstteki ⬆)",
+      "Güncellemeler artık GitHub önbelleğini beklemeden anında görünür"
     ],
     "bundle": "https://raw.githubusercontent.com/AhmetSaidDemir/fortnite-magaza/main/update/pc-bundle.json",
-    "sha256": "341e7619bae7ff2f24aec919840faeac8f7004fbbea6d2eb831af5c4b1c13e7c"
+    "sha256": "65bec71127b680b4b865a8128370d1e33feb8cf87dbbbca238ff8dfee039bcf4"
   },
   "android": {
-    "version": "2.0",
-    "code": 11,
+    "version": "2.1",
+    "code": 12,
     "apk": "https://github.com/AhmetSaidDemir/fortnite-magaza/raw/main/update/FortniteMagaza.apk",
     "notes": [
-      "Yeni filtre: 'Dünden farklı' — dünkü mağazada olmayıp bugün gelenler",
-      "360° gör her üründe"
+      "Sol altta 'Güncelleme var mı?' tuşu: basınca hemen bakar (telefonda üstteki ⬆)",
+      "Güncellemeler artık GitHub önbelleğini beklemeden anında görünür"
     ]
   }
 }

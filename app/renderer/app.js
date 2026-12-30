@@ -619,12 +619,20 @@ $('claudeBtn').onclick = async () => {
 };
 
 // ---- Otomatik güncelleme ----
-async function checkUpdate() {
-  const r = await api.updateCheck(); if (!r.ok || !r.data) return;
+async function checkUpdate(manual) {
+  const r = await api.updateCheck();
+  if (manual) { if (!r.ok) toast('Bakılamadı: ' + r.error, true); else if (!r.data) toast('Güncelsin, yeni sürüm yok'); }
+  if (!r.ok || !r.data) return;
   const u = r.data;
   $('updBar').querySelector('.updtxt').innerHTML = `<b>Yeni sürüm hazır: ${esc(u.version)}</b>${u.notes.length ? '<ul>' + u.notes.map(n => `<li>${esc(n)}</li>`).join('') + '</ul>' : ''}`;
   $('updBar').classList.remove('hidden');
 }
+api.version().then(r => { if (r.ok) $('verTxt').textContent = 'Sürüm ' + r.data; });
+$('updCheckBtn').onclick = async () => {
+  const b = $('updCheckBtn'); b.disabled = true; $('verTxt').dataset.t = $('verTxt').textContent; $('verTxt').textContent = 'Bakılıyor…';
+  await checkUpdate(true).catch(() => {}); lastUpd = Date.now();
+  $('verTxt').textContent = $('verTxt').dataset.t; b.disabled = false;
+};
 $('updX').onclick = () => $('updBar').classList.add('hidden');
 $('updBtn').onclick = async () => {
   $('updBtn').disabled = true; $('updBtn').textContent = window.IS_MOBILE ? 'Açılıyor…' : 'İndiriliyor…';

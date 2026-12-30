@@ -52,6 +52,8 @@ nav button.on svg { color: #c4b5fd; }
 .balin input { flex: 1; min-width: 0; background: transparent; border: 0; padding: 0; font-size: 20px; font-weight: 700; color: #fff; box-shadow: none; }
 .rotrow { display: flex; align-items: center; gap: 6px; padding: 0 4px; }
 .rotrow .rotate { margin-right: auto; }
+.verline { align-self: stretch; text-align: left; font-size: 11.5px; color: var(--muted); padding: 6px 8px; border-radius: 10px; background: #ffffff08; }
+.verline:hover { background: #ffffff14; color: #fff; } .verline:disabled { opacity: .6; }
 .rotate { color: var(--muted); font-size: 12px; }
 .iconbtn { width: 34px; height: 34px; padding: 0; border-radius: 10px; background: var(--panel); font-size: 16px; }
 
@@ -214,6 +216,7 @@ nav button.on svg { color: #c4b5fd; }
   nav button .pill { position: absolute; top: 2px; right: 2px; min-width: 18px; line-height: 16px; font-size: 10px; padding: 0 4px; }
   .bal { padding: 8px; } .balin input { font-size: 13px; }
   .rotrow { justify-content: center; }
+  .verline { font-size: 0; padding: 8px; text-align: center; } .verline::before { content: '⬆'; font-size: 14px; }
   .cartwrap { grid-template-columns: 1fr; }
   .det { grid-template-columns: 1fr; }
 }
@@ -247,6 +250,7 @@ img[src=''], img:not([src]) { visibility: hidden; }
   .bal span { display: none !important; }
   .balin input { width: 64px; font-size: 15px; }
   .rotrow { padding: 0; } .rotate { display: none; }
+  .verline { align-self: center; font-size: 0; padding: 7px 9px; background: #ffffff0d; } .verline::before { content: '⬆'; font-size: 16px; color: #fff; }
   .iconbtn { width: 32px; height: 32px; }
   .main { height: auto; overflow: visible; padding: calc(env(safe-area-inset-top) + 56px) 0 calc(env(safe-area-inset-bottom) + 70px); }
   .view { padding: 0 12px 20px; }

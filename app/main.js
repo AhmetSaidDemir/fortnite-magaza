@@ -166,20 +166,27 @@ ipcMain.handle('diagnose', wrap(async () => {
 // arayüzde "Güncelle" şeridi çıkar. Basınca uygulama dosyaları tek paket olarak iner, doğrulanır,
 // kullanıcı klasörüne yazılır ve uygulama yeniden başlar (bootstrap.js yeni sürümü çalıştırır).
 const UPDATE_URL = 'https://raw.githubusercontent.com/AhmetSaidDemir/fortnite-magaza/main/update/version.json';
+// GitHub'ın normal dosya adresi ~5 dk önbellekte tutuyor; API adresi anında güncel. Önce API, olmazsa normal adres.
+const GH_API = 'https://api.github.com/repos/AhmetSaidDemir/fortnite-magaza/contents/';
+async function ghText(rawUrl) {
+  const rel = rawUrl.split('/main/')[1];
+  if (rel) {
+    try { const r = await require('electron').net.fetch(GH_API + rel + '?ref=main', { headers: { Accept: 'application/vnd.github.raw+json' }, cache: 'no-store' }); if (r.ok) return r.text(); } catch (e) {}
+  }
+  const r = await require('electron').net.fetch(rawUrl + '?t=' + Date.now());
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return r.text();
+}
 const newerV = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
 const myVersion = () => require('./package.json').version;
 async function updateInfo() {
-  const r = await require('electron').net.fetch(UPDATE_URL + '?t=' + Date.now());
-  if (!r.ok) throw new Error('HTTP ' + r.status);
-  const j = await r.json();
+  const j = JSON.parse(await ghText(UPDATE_URL));
   return j.pc && newerV(j.pc.version, myVersion()) ? j.pc : null;
 }
 ipcMain.handle('updateCheck', wrap(async () => { const u = await updateInfo(); return u ? { version: u.version, notes: u.notes || [] } : null; }));
 ipcMain.handle('updateInstall', wrap(async () => {
   const u = await updateInfo(); if (!u) return false;
-  const r = await require('electron').net.fetch(u.bundle + '?t=' + Date.now());
-  if (!r.ok) throw new Error('İndirilemedi (HTTP ' + r.status + ')');
-  const text = await r.text();
+  const text = await ghText(u.bundle).catch(e => { throw new Error('İndirilemedi (' + e.message + ')'); });
   const hash = require('crypto').createHash('sha256').update(text).digest('hex');
   if (u.sha256 && hash !== u.sha256) throw new Error('İndirilen dosya bozuk, tekrar dene');
   const b = JSON.parse(text);
