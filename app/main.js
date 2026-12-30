@@ -67,6 +67,13 @@ async function getData(force) {
   return annotate();
 }
 
+// Dünkü mağazada olmayıp bugün gelen mi? (mağaza günü 03:00'te değişir; tarih Epic'in UTC günü)
+function notYesterday(e, h, day) {
+  if (!day) return false;
+  const yest = new Date(Date.parse(day) - 86400e3).toISOString().slice(0, 10);
+  if ((e.inDate || '').slice(0, 10) < day) return false;          // teklif daha önceki bir gün başlamış
+  return !(h && h.dates && h.dates.includes(yest));                // dün de mağazadaydıysa sayma
+}
 // Her girişe "en son ne zaman geldi" bilgisini ekler (paketlerde ilk kozmetiğe göre)
 function annotate() {
   const db = load(); const s = db.shop;
@@ -76,7 +83,7 @@ function annotate() {
     const h = main && db.history[main.id];
     const ls = h ? shop.lastSeen(h.dates, e.inDate) : { prev: null, times: 0, unknown: true };
     if (!main) ls.unknown = true;
-    return Object.assign({}, e, { prev: ls.prev, times: ls.times, unknownHistory: !!ls.unknown });
+    return Object.assign({}, e, { prev: ls.prev, times: ls.times, unknownHistory: !!ls.unknown, notYesterday: notYesterday(e, h, (s.date || '').slice(0, 10)) });
   });
   return { hash: s.hash, at: s.at, entries, stale: lastError };
 }

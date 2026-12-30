@@ -1,20 +1,20 @@
 {
   "pc": {
-    "version": "0.6.5",
+    "version": "0.6.6",
     "notes": [
-      "360° gör tuşu artık her üründe (Teen Titans dahil); eşleşmeyen üründe fortnite.gg araması açılır",
-      "Vitrin sırası"
+      "Yeni filtre: 'Dünden farklı' — dünkü mağazada olmayıp bugün gelenler",
+      "360° gör her üründe"
     ],
     "bundle": "https://raw.githubusercontent.com/AhmetSaidDemir/fortnite-magaza/main/update/pc-bundle.json",
-    "sha256": "09069f9b4b75f421271c76f74e0453aff65e9da2dd329c2de02c5d507c8d65ff"
+    "sha256": "341e7619bae7ff2f24aec919840faeac8f7004fbbea6d2eb831af5c4b1c13e7c"
   },
   "android": {
-    "version": "1.9",
-    "code": 10,
+    "version": "2.0",
+    "code": 11,
     "apk": "https://github.com/AhmetSaidDemir/fortnite-magaza/raw/main/update/FortniteMagaza.apk",
     "notes": [
-      "360° gör tuşu artık her üründe (Teen Titans dahil); eşleşmeyen üründe fortnite.gg araması açılır",
-      "Vitrin sırası"
+      "Yeni filtre: 'Dünden farklı' — dünkü mağazada olmayıp bugün gelenler",
+      "360° gör her üründe"
     ]
   }
 }

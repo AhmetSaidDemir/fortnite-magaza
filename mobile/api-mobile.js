@@ -5,7 +5,7 @@ window.IS_MOBILE = true;
 (function () {
 const API = 'https://fortnite-api.com';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const APP_VERSION = '1.9', APP_CODE = 10;   // her yeni APK'da ikisi de artar (APP_CODE = android versionCode)
+const APP_VERSION = '2.0', APP_CODE = 11;   // her yeni APK'da ikisi de artar (APP_CODE = android versionCode)
 const UPDATE_URL = 'https://raw.githubusercontent.com/AhmetSaidDemir/fortnite-magaza/main/update/version.json';
 const errors = [];   // son hatalar ("Claude ile kontrol et" raporu için)
 function logErr(...a) { errors.push(new Date().toLocaleString('tr-TR') + ' ' + a.join(' ')); if (errors.length > 20) errors.shift(); }
@@ -175,12 +175,19 @@ async function getData(force) {
   await running;
   return annotate();
 }
+// Dünkü mağazada olmayıp bugün gelen mi? (mağaza günü 03:00'te değişir; tarih Epic'in UTC günü)
+function notYesterday(e, h, day) {
+  if (!day) return false;
+  const yest = new Date(Date.parse(day) - 86400e3).toISOString().slice(0, 10);
+  if ((e.inDate || '').slice(0, 10) < day) return false;          // teklif daha önceki bir gün başlamış
+  return !(h && h.dates && h.dates.includes(yest));                // dün de mağazadaydıysa sayma
+}
 function annotate() {
   const s = db.shop; if (!s) return null;
   return { hash: s.hash, at: s.at, entries: s.entries.map(e => {
     const main = e.items.find(i => i.kind === 'br'); const h = main && db.history[main.id];
     const ls = h ? lastSeen(h.dates, e.inDate) : { prev: null, times: 0, unknown: true }; if (!main) ls.unknown = true;
-    return Object.assign({}, e, { prev: ls.prev, times: ls.times, unknownHistory: !!ls.unknown });
+    return Object.assign({}, e, { prev: ls.prev, times: ls.times, unknownHistory: !!ls.unknown, notYesterday: notYesterday(e, h, (s.date || '').slice(0, 10)) });
   }), stale: lastError };
 }
 

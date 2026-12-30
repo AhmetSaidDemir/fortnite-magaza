@@ -63,10 +63,11 @@ async function loadShop(force) {
 api.onUpdated(() => loadShop(false));
 
 function filtered() {
-  const q = $('q').value.trim().toLocaleLowerCase('tr'), type = $('typeSel').value, onlyNew = $('newChk').checked;
+  const q = $('q').value.trim().toLocaleLowerCase('tr'), type = $('typeSel').value, onlyNew = $('newChk').checked, onlyToday = $('dayChk').checked;
   return shop.entries.filter(e => {
     if (type && e.type !== type) return false;
     if (onlyNew && (e.prev || e.unknownHistory)) return false;
+    if (onlyToday && !e.notYesterday) return false;
     if (q && !(e.name + ' ' + e.items.map(i => i.name).join(' ')).toLocaleLowerCase('tr').includes(q)) return false;
     return true;
   });
@@ -150,7 +151,7 @@ function renderVitrin(list, box) {
     es.forEach(e => g.appendChild(card(e))); s.appendChild(g); box.appendChild(s);
   });
 }
-['q', 'typeSel', 'sortSel', 'newChk'].forEach(id => $(id).addEventListener(id === 'q' ? 'input' : 'change', renderShop));
+['q', 'typeSel', 'sortSel', 'newChk', 'dayChk'].forEach(id => $(id).addEventListener(id === 'q' ? 'input' : 'change', renderShop));
 $('refreshBtn').onclick = () => { loadShop(true); loadPacks(true); };
 
 // Bir sonraki mağaza yenilenmesi: her gün 00:00 UTC (TR 03:00)
