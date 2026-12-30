@@ -1,20 +1,20 @@
 {
   "pc": {
-    "version": "0.7.0",
+    "version": "0.7.1",
     "notes": [
-      "Her eşyada (mağaza, kozmetikler, bilet) fortnite.gg'deki hareketli görünüm detayın içinde direkt açılır: dönen karakter, dans, kazma, pet",
-      "Bilette karaktere basınca o karakterin sayfası açılır (kazma, sırt süsü, dans, kaplama...)"
+      "Aynı ürün sepete iki kere eklenemez",
+      "Paket ile içindeki ürün aynı anda sepete konamaz, hangisini çıkarman gerektiğini söyleyen uyarı çıkar"
     ],
-    "bundle": "https://raw.githubusercontent.com/AhmetSaidDemir/fortnite-magaza/main/update/pc-bundle-0.7.0.json",
-    "sha256": "05b889b0533d5ae0682173b18ce93d67bf4c2564a176d29eb54a64884b040f6e"
+    "bundle": "https://raw.githubusercontent.com/AhmetSaidDemir/fortnite-magaza/main/update/pc-bundle-0.7.1.json",
+    "sha256": "142db7f583d77452ab073af7a4804087a04dcf03a5a0faebd1edf31a200b8499"
   },
   "android": {
-    "version": "2.4",
-    "code": 15,
+    "version": "2.5",
+    "code": 16,
     "apk": "https://github.com/AhmetSaidDemir/fortnite-magaza/raw/main/update/FortniteMagaza.apk",
     "notes": [
-      "Her eşyada (mağaza, kozmetikler, bilet) fortnite.gg'deki hareketli görünüm detayın içinde direkt açılır: dönen karakter, dans, kazma, pet",
-      "Bilette karaktere basınca o karakterin sayfası açılır (kazma, sırt süsü, dans, kaplama...)"
+      "Aynı ürün sepete iki kere eklenemez",
+      "Paket ile içindeki ürün aynı anda sepete konamaz, hangisini çıkarman gerektiğini söyleyen uyarı çıkar"
     ]
   }
 }

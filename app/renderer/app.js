@@ -1,4 +1,5 @@
 // ARAYÜZ: mağaza, ürün detayı (foto/video), sepet (VP + TL hesabı), takip listesi, VP fiyatları
+// Son değişiklik: aynı ürün sepete iki kere giremez; paket ile içindeki ürün aynı anda sepette olamaz (cartClash), uyarı çıkar
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmtVP = n => Number(n || 0).toLocaleString('tr-TR');
@@ -364,7 +365,35 @@ $('modal').onclick = e => { if (e.target === $('modal')) closeModal(); };
 addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (!$('gg360').classList.contains('hidden')) $('ggClose').click(); else closeModal(); });
 
 // ---- Sepet ve takip işlemleri ----
+// Aynı ürüne iki kere para sayılmasın: aynı ürün mağazada iki ayrı teklif olarak durabilir (ayrı numarayla)
+// ya da hem tek başına hem paketin içinde satılabilir. a ve b: { type, ids }. ids[0] = teklifin ana ürünü.
+// Dönen: 'same' (aynı ürün), 'aInB' (a, b'nin içinde), 'bInA' (b, a'nın içinde), null (çakışma yok)
+// Ortak parçası olan iki FARKLI paket serbest: ikisini birden almak mantıklı olabilir.
+function overlap(a, b) {
+  const A = a.ids || [], B = b.ids || []; if (!A.length || !B.length) return null;
+  const aPack = a.type === 'Paket', bPack = b.type === 'Paket';
+  const aIn = A.every(i => B.includes(i)) || (!aPack && B.includes(A[0]));
+  const bIn = B.every(i => A.includes(i)) || (!bPack && A.includes(B[0]));
+  if (aIn && bIn) return 'same';
+  return aIn ? 'aInB' : bIn ? 'bInA' : null;
+}
+const cartLive = c => new Date(c.outDate) > Date.now() && !!shop && shop.entries.some(e => e.offerId === c.offerId);   // hâlâ mağazada mı
+// Eklenmek istenen ürün sepettekilerle çakışıyorsa uyarı yazısı döner, çakışmıyorsa boş
+function cartClash(item) {
+  const hits = lists.cart.filter(cartLive).map(c => ({ c, o: overlap(item, c) })).filter(h => h.o);
+  const same = hits.find(h => h.o === 'same'), pack = hits.find(h => h.o === 'aInB'), inside = hits.filter(h => h.o === 'bInA').map(h => h.c.name);
+  if (same) return `⚠️ ${item.name} zaten sepette`;
+  if (pack) return `⚠️ ${item.name}, sepetteki “${pack.c.name}” paketinin içinde zaten var. Ayrı almak istersen önce paketi çıkar.`;
+  if (inside.length) return `⚠️ Bu paketin içindeki ${inside.join(', ')} zaten sepette. Paketi almak istersen önce ${inside.length > 1 ? 'onları' : 'onu'} çıkar.`;
+  return '';
+}
 async function toggleCart(e) {
+  if (!inCart(e.offerId)) {
+    const item = { name: e.name, type: e.type, ids: e.items.map(i => i.id) };
+    const clash = cartClash(item); if (clash) { toast(clash, true); return; }
+    // Aynı ürünün mağazadan çıkmış eski kaydı sepette kaldıysa yenisi onun yerine geçer
+    for (const c of lists.cart.filter(c => !cartLive(c) && overlap(item, c) === 'same')) await api.cartRemove(c.offerId);
+  }
   const r = inCart(e.offerId) ? await api.cartRemove(e.offerId)
     : await api.cartAdd({ offerId: e.offerId, name: e.name, img: e.img, price: e.price, type: e.type, outDate: e.outDate, ids: e.items.map(i => i.id) });
   if (r.ok) { lists = r.data; renderCounts(); toast(inCart(e.offerId) ? `${e.name} sepete eklendi` : `${e.name} sepetten çıkarıldı`); }
@@ -437,9 +466,12 @@ function renderCart(keepFocus) {
   box.innerHTML = lists.cart.length ? '' : '<div class="msg">Sepet boş. Mağazada beğendiklerinin üstündeki 🛒 tuşuna bas.</div>';
   for (const c of lists.cart) {
     const ok = live.has(c.offerId) && new Date(c.outDate) > Date.now();
+    // Eski sürümden kalma sepette hem paket hem içindeki ürün varsa satırda uyarı çıkar
+    const dup = ok && lists.cart.find(x => x !== c && cartLive(x) && ['same', 'aInB'].includes(overlap(c, x)));
     const row = document.createElement('div'); row.className = 'crow';
     row.innerHTML = `<img src="${esc(c.img)}"><div class="t"><div class="n">${esc(c.name)}</div>
-      <div class="s ${ok ? '' : 'bad'}">${esc(c.type || '')} · ${ok ? left(c.outDate) : 'Mağazadan çıktı (toplama katılmaz)'}</div></div>
+      <div class="s ${ok ? '' : 'bad'}">${esc(c.type || '')} · ${ok ? left(c.outDate) : 'Mağazadan çıktı (toplama katılmaz)'}</div>
+      ${dup ? `<div class="s bad">⚠️ ${dup.type === 'Paket' ? `Sepetteki “${esc(dup.name)}” içinde zaten var` : 'Bu ürün sepette iki tane'}, iki kere sayılıyor. Birini çıkar.</div>` : ''}</div>
       <span class="price vp">${fmtVP(c.price)}</span><button class="ghost small">✕</button>`;
     row.querySelector('button').onclick = async () => { const r = await api.cartRemove(c.offerId); if (r.ok) { lists = r.data; renderCounts(); renderCart(); renderShop(); } };
     row.querySelector('img').onclick = () => { const e = shop && shop.entries.find(x => x.offerId === c.offerId); if (e) openDetail(e); };
