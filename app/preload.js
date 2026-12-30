@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('api', {
   balance: v => call('balance', v),
   exact: v => call('exact', v),
   reward: v => call('reward', v),
+  buyFrom: v => call('buyFrom', v),
   watchAdd: item => call('watchAdd', item),
   watchRemove: id => call('watchRemove', id),
   search: q => call('search', q),

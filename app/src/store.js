@@ -10,6 +10,7 @@ const defaults = {
   notified: {},      // "kozmetikId:mağazaTarihi" -> true (aynı gün iki kez bildirim gitmesin)
   balance: 0,        // elimdeki V-Papel (sepet hesabında düşülür)
   rewardPct: 20,     // Epic Ödülleri iadesi (%): Epic ödeme sistemiyle VP alımlarında
+  buyFrom: 'epic',   // VP nereden alınıyor: 'epic' (PC/telefon, iade var) ya da 'ps' (PlayStation mağazası, iade ve tam miktar yok)
   exact: { rate: null, margin: null },   // oyun içi "tam miktar" ücreti: her 50 VP kaç TL, tavan indirimi kaç TL (boş = tahmin)
   packs: null,       // { at, items:[{vp, price}], prev:[...] } — son VP paket fiyatları
   shop: null,        // { hash, at, entries }

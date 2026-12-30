@@ -1,20 +1,20 @@
 {
   "pc": {
-    "version": "0.7.1",
+    "version": "0.8.0",
     "notes": [
-      "Aynı ürün sepete iki kere eklenemez",
-      "Paket ile içindeki ürün aynı anda sepete konamaz, hangisini çıkarman gerektiğini söyleyen uyarı çıkar"
+      "Sepette \"VP'yi nereden alıyorsun?\" seçimi: PC / Telefon ya da PS5",
+      "PS5 seçilince iade düşülmez, sadece paketlerle hesaplanır; Epic'ten alsan ne kadar ucuza geleceğini gösterir"
     ],
-    "bundle": "https://raw.githubusercontent.com/AhmetSaidDemir/fortnite-magaza/main/update/pc-bundle-0.7.1.json",
-    "sha256": "142db7f583d77452ab073af7a4804087a04dcf03a5a0faebd1edf31a200b8499"
+    "bundle": "https://raw.githubusercontent.com/AhmetSaidDemir/fortnite-magaza/main/update/pc-bundle-0.8.0.json",
+    "sha256": "3eecb2c42d7ce8d6814b2e89f1b67945bf34b8d57dc4eedf0ec16a573232b249"
   },
   "android": {
-    "version": "2.5",
-    "code": 16,
+    "version": "2.6",
+    "code": 17,
     "apk": "https://github.com/AhmetSaidDemir/fortnite-magaza/raw/main/update/FortniteMagaza.apk",
     "notes": [
-      "Aynı ürün sepete iki kere eklenemez",
-      "Paket ile içindeki ürün aynı anda sepete konamaz, hangisini çıkarman gerektiğini söyleyen uyarı çıkar"
+      "Sepette \"VP'yi nereden alıyorsun?\" seçimi: PC / Telefon ya da PS5",
+      "PS5 seçilince iade düşülmez, sadece paketlerle hesaplanır; Epic'ten alsan ne kadar ucuza geleceğini gösterir"
     ]
   }
 }

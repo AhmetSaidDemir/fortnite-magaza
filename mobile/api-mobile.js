@@ -5,7 +5,7 @@ window.IS_MOBILE = true;
 (function () {
 const API = 'https://fortnite-api.com';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const APP_VERSION = '2.5', APP_CODE = 16;   // her yeni APK'da ikisi de artar (APP_CODE = android versionCode)
+const APP_VERSION = '2.6', APP_CODE = 17;   // her yeni APK'da ikisi de artar (APP_CODE = android versionCode)
 const UPDATE_URL = 'https://raw.githubusercontent.com/AhmetSaidDemir/fortnite-magaza/main/update/version.json';
 // GitHub'ın normal adresi ~5 dk önbellekli; API adresi anında güncel. Önce API, olmazsa normal adres.
 async function updJson() {
@@ -26,7 +26,7 @@ async function pool(items, n, fn) {
 
 // ---- Kayıtlar (telefonda kalır) ----
 const KEY = 'fnmagaza';
-const defaults = { cart: [], watch: [], balance: 0, rewardPct: 20, exact: { rate: null, margin: null }, packs: null, shop: null, history: {} };
+const defaults = { cart: [], watch: [], balance: 0, rewardPct: 20, buyFrom: 'epic', exact: { rate: null, margin: null }, packs: null, shop: null, history: {} };
 let db = null;
 function load() {
   if (db) return db;
@@ -327,7 +327,7 @@ async function season(force) {
 
 // ---- Arayüzün kullandığı köprü (bilgisayardaki preload.js ile aynı isimler) ----
 const wrap = fn => async (...a) => { try { return { ok: true, data: await fn(...a) }; } catch (e) { logErr('hata', e.message || String(e)); return { ok: false, error: e.message || String(e) }; } };
-const lists = () => { load(); return { cart: db.cart, watch: db.watch, balance: db.balance, exact: db.exact || { rate: null, margin: null }, rewardPct: db.rewardPct ?? 20 }; };
+const lists = () => { load(); return { cart: db.cart, watch: db.watch, balance: db.balance, exact: db.exact || { rate: null, margin: null }, rewardPct: db.rewardPct ?? 20, buyFrom: db.buyFrom || 'epic' }; };
 const num = x => (x === '' || x == null || isNaN(Number(x)) || Number(x) <= 0) ? null : Number(x);
 window.api = {
   shop: wrap(force => getData(force)),
@@ -339,6 +339,7 @@ window.api = {
   balance: wrap(v => { load(); db.balance = Math.max(0, Math.round(Number(v) || 0)); save(); return lists(); }),
   exact: wrap(v => { load(); db.exact = { rate: num(v.rate), margin: num(v.margin) }; save(); return lists(); }),
   reward: wrap(v => { load(); const n = Number(v); db.rewardPct = isNaN(n) ? 20 : Math.min(100, Math.max(0, n)); save(); return lists(); }),
+  buyFrom: wrap(v => { load(); db.buyFrom = v === 'ps' ? 'ps' : 'epic'; save(); return lists(); }),
   watchAdd: wrap(item => { load(); if (!db.watch.some(w => w.id === item.id)) db.watch.push(item); save(); return lists(); }),
   watchRemove: wrap(id => { load(); db.watch = db.watch.filter(w => w.id !== id); save(); return lists(); }),
   search: wrap(q => searchCosmetics(q)),

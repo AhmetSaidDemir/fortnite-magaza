@@ -93,7 +93,7 @@ const wrap = fn => async (e, ...a) => {
   try { return { ok: true, data: await fn(...a) }; }
   catch (err) { log('hata', err.message); return { ok: false, error: err.message }; }
 };
-const lists = () => { const db = load(); return { cart: db.cart, watch: db.watch, balance: db.balance, exact: db.exact || { rate: null, margin: null }, rewardPct: db.rewardPct ?? 20 }; };
+const lists = () => { const db = load(); return { cart: db.cart, watch: db.watch, balance: db.balance, exact: db.exact || { rate: null, margin: null }, rewardPct: db.rewardPct ?? 20, buyFrom: db.buyFrom || 'epic' }; };
 
 ipcMain.handle('shop', wrap(force => getData(force)));
 ipcMain.handle('packs', wrap(async force => {
@@ -109,6 +109,7 @@ ipcMain.handle('cartClear', wrap(() => { const db = load(); db.cart = []; save()
 ipcMain.handle('balance', wrap(v => { const db = load(); db.balance = Math.max(0, Math.round(Number(v) || 0)); save(); return lists(); }));
 ipcMain.handle('exact', wrap(v => { const db = load(); const n = x => (x === '' || x == null || isNaN(Number(x)) || Number(x) <= 0) ? null : Number(x); db.exact = { rate: n(v.rate), margin: n(v.margin) }; save(); return lists(); }));
 ipcMain.handle('reward', wrap(v => { const db = load(); const n = Number(v); db.rewardPct = isNaN(n) ? 20 : Math.min(100, Math.max(0, n)); save(); return lists(); }));
+ipcMain.handle('buyFrom', wrap(v => { const db = load(); db.buyFrom = v === 'ps' ? 'ps' : 'epic'; save(); return lists(); }));   // VP nereden alınıyor
 ipcMain.handle('watchAdd', wrap(item => { const db = load(); if (!db.watch.some(w => w.id === item.id)) db.watch.push(item); save(); return lists(); }));
 ipcMain.handle('watchRemove', wrap(id => { const db = load(); db.watch = db.watch.filter(w => w.id !== id); save(); return lists(); }));
 ipcMain.handle('search', wrap(q => shop.searchCosmetics(q)));
