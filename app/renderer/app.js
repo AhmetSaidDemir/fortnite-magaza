@@ -1,5 +1,6 @@
 // ARAYÜZ: mağaza, ürün detayı (foto/video), sepet (VP + TL hesabı), takip listesi, VP fiyatları
-// Son değişiklik (0.8.0): sepette "VP'yi nereden alıyorsun" seçimi; PS5'te iade ve tam miktar yok
+// Son değişiklik (0.9.0): PS5 fiyatları Sony'nin mağazasından okunuyor (psPacks), VP fiyatları tablosunda Epic ile yan yana
+// 0.8.0: sepette "VP'yi nereden alıyorsun" seçimi; PS5'te iade ve tam miktar yok
 // 0.7.1: aynı ürün sepete iki kere giremez; paket ile içindeki ürün aynı anda sepette olamaz (cartClash), uyarı çıkar
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -8,7 +9,7 @@ const fmtTL = n => '₺' + Number(n || 0).toLocaleString('tr-TR', { minimumFract
 const fmtDate = d => new Date(d).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' });
 const daysAgo = d => Math.round((Date.now() - new Date(d + 'T00:00:00Z')) / 86400e3);
 
-let shop = null, lists = { cart: [], watch: [], balance: 0 }, packs = null;
+let shop = null, lists = { cart: [], watch: [], balance: 0 }, packs = null, psPacks = null;   // packs: Epic, psPacks: PlayStation
 
 function toast(msg, bad) {
   const t = $('toast'); t.textContent = msg; t.className = 'toast show' + (bad ? ' bad' : '');
@@ -445,8 +446,9 @@ function exactCost(n) {          // n: 50'nin katı, 1..4500
 // Eksik VP için en ucuz yol: sadece paketler ya da paketler + tam miktar (aynı paketten birkaç tane dahil)
 // packsOnly: PlayStation'da tam miktar teklifi yok, sadece paketlerle hesaplanır
 function cheapest(need, packsOnly) {
-  if (!packs || !packs.items.length || need <= 0) return null;
-  const U = 50, N = Math.ceil(need / U), items = packs.items.map(p => ({ u: Math.round(p.vp / U), p }));
+  const src = packsOnly ? psPacks : packs;
+  if (!src || !src.items.length || need <= 0) return null;
+  const U = 50, N = Math.ceil(need / U), items = src.items.map(p => ({ u: Math.round(p.vp / U), p }));
   const maxU = N + Math.max(...items.map(i => i.u));
   const cost = new Array(maxU + 1).fill(Infinity), pick = new Array(maxU + 1).fill(-1); cost[0] = 0;
   for (let v = 1; v <= maxU; v++) items.forEach((it, k) => { if (it.u <= v && cost[v - it.u] + it.p.price < cost[v]) { cost[v] = cost[v - it.u] + it.p.price; pick[v] = k; } });
@@ -481,11 +483,11 @@ function renderCart(keepFocus) {
   }
   const total = lists.cart.filter(c => live.has(c.offerId) && new Date(c.outDate) > Date.now()).reduce((s, c) => s + c.price, 0);
   const bal = lists.balance || 0, need = Math.max(0, total - bal);
-  // Epic (PC/telefon): iade + tam miktar var. PS5: ikisi de yok; paket fiyatları iki mağazada aynı (Aralık 2026'da bakıldı)
+  // Epic (PC/telefon): iade + tam miktar var. PS5: ikisi de yok, fiyatlar PlayStation mağazasından
   const ps = lists.buyFrom === 'ps', pct = lists.rewardPct ?? 20;
   const best = cheapest(need, ps), epicBest = ps ? cheapest(need) : null;
   const saving = best && epicBest ? best.total - epicBest.total * (1 - pct / 100) : 0;   // Epic'ten alsa ne kadar ucuza gelirdi
-  const rate = packs ? Math.min(...packs.items.map(p => p.price / p.vp)) : null;
+  const src = ps ? psPacks : packs;
   const sum = $('cartSum');
   const focused = keepFocus && document.activeElement && document.activeElement.id === 'balanceCart';
   sum.innerHTML = `
@@ -503,13 +505,13 @@ function renderCart(keepFocus) {
       <div class="line"><span>İade (%${fmtVP(pct)} Epic Ödülleri)</span><span class="refund">−${fmtTL(best.total * pct / 100)}</span></div>
       <div class="line"><span>Son tutar</span><span class="tl">${fmtTL(best.total * (1 - pct / 100))}</span></div>`}
       <hr><div class="muted">Nasıl alınır:</div>
-      <div class="combo">${Object.entries(best.used).sort((a, b) => b[0] - a[0]).map(([vp, n]) => { const p = packs.items.find(x => x.vp === Number(vp)); return `<div class="line"><span>${n} × ${fmtVP(vp)} VP paketi</span><span>${fmtTL(p.price * n)}</span></div>`; }).join('')}
+      <div class="combo">${Object.entries(best.used).sort((a, b) => b[0] - a[0]).map(([vp, n]) => { const p = src.items.find(x => x.vp === Number(vp)); return `<div class="line"><span>${n} × ${fmtVP(vp)} VP paketi</span><span>${fmtTL(p.price * n)}</span></div>`; }).join('')}
         ${best.exact ? `<div class="line"><span>Üstünü tamamlama: ${fmtVP(best.exactVP)} VP (oyun içi tam miktar)</span><span>${fmtTL(best.exact.cost)}${exactRates().guessed ? '*' : ''}</span></div>` : ''}</div>
       <div class="muted">${ps ? "Paketler ve aynı paketten birkaç tane denendi, bu en ucuzu. Oyun içi tam miktar teklifi PS5'te yok." : 'Paketler, aynı paketten birkaç tane ve oyun içi tam miktar teklifi denendi, bu en ucuzu.'}</div>
       ${best.vp > need ? `<div class="muted">Alışverişten sonra ${fmtVP(best.vp - need)} VP artar.</div>` : ''}
       ${best.exact && exactRates().guessed ? '<div class="muted">* Zamdan sonra tam miktar ücreti orantılı tahmin edildi. Oyundaki yeni rakamı "VP fiyatları" sekmesinden girebilirsin.</div>' : ''}
 ` : '<div class="muted">VP fiyatları alınamadı.</div>'}
-    ${packs ? `<div class="muted">Fiyatlar: ${new Date(packs.at).toLocaleString('tr-TR')} itibarıyla Epic Games Store${ps ? '. PS5 mağazasında da aynıydı (Aralık 2026)' : ''}</div>` : ''}`;
+    ${src ? `<div class="muted">Fiyatlar: ${new Date(src.at).toLocaleString('tr-TR')} itibarıyla ${ps ? 'PlayStation mağazası' : 'Epic Games Store'}</div>` : ''}`;
   sum.querySelectorAll('[data-bf]').forEach(b => b.onclick = async () => { const r = await api.buyFrom(b.dataset.bf); if (r.ok) { lists = r.data; renderCart(); } });
   const bi = $('balanceCart');
   bi.addEventListener('change', () => setBalance(bi.value));
@@ -554,18 +556,23 @@ $('wq').oninput = () => {
 
 // ---- VP fiyatları ----
 async function loadPacks(force) {
-  const r = await api.packs(force);
-  if (r.ok) { packs = r.data; if (!$('vPacks').classList.contains('hidden')) renderPacks(); if (!$('vCart').classList.contains('hidden')) renderCart(); }
+  // İkisi ayrı ayrı gelir: biri takılırsa öbürü beklemesin
+  const show = () => { if (!$('vPacks').classList.contains('hidden')) renderPacks(); if (!$('vCart').classList.contains('hidden')) renderCart(true); };
+  await Promise.all([api.packs(force).then(r => { if (r.ok) { packs = r.data; show(); } }), api.psPacks(force).then(r => { if (r.ok) { psPacks = r.data; show(); } })]);
 }
 function renderPacks() {
   const box = $('packsBox');
   if (!packs) { box.innerHTML = '<div class="msg">Fiyatlar alınamadı. İnternetini kontrol edip ⟳ tuşuna bas.</div>'; return; }
   const prev = packs.prev ? Object.fromEntries(packs.prev.map(p => [p.vp, p.price])) : {};
-  box.innerHTML = `<table class="ptable"><tr><th>Paket</th><th>Fiyat</th><th>100 VP başına</th>${packs.prev ? '<th>Önceki fiyat</th>' : ''}</tr>
-    ${packs.items.map(p => `<tr><td class="vp">${fmtVP(p.vp)} V-Papel</td><td><b>${fmtTL(p.price)}</b></td><td>${fmtTL(p.price / p.vp * 100)}</td>
-      ${packs.prev ? `<td>${prev[p.vp] && prev[p.vp] !== p.price ? `${fmtTL(prev[p.vp])} (${p.price > prev[p.vp] ? '+' : ''}${Math.round((p.price / prev[p.vp] - 1) * 100)}%)` : '—'}</td>` : ''}</tr>`).join('')}</table>
+  const cell = p => p ? `<b>${fmtTL(p.price)}</b><small>100 VP: ${fmtTL(p.price / p.vp * 100)}</small>` : '—';
+  const at = (src, vp) => src && src.items.find(p => p.vp === vp);
+  const vps = [...new Set([...packs.items, ...(psPacks ? psPacks.items : [])].map(p => p.vp))].sort((a, b) => a - b);
+  const psOld = psPacks && Date.now() - psPacks.at > 24 * 3600e3;   // bir gündür yenilenemediyse uyar
+  box.innerHTML = `<table class="ptable"><tr><th>Paket</th><th>PC / Telefon (Epic)</th><th>PS5</th>${packs.prev ? '<th>Önceki (Epic)</th>' : ''}</tr>
+    ${vps.map(vp => { const p = at(packs, vp) || { vp }; return `<tr><td class="vp">${fmtVP(vp)} V-Papel</td><td>${cell(at(packs, vp))}</td><td>${cell(at(psPacks, vp))}</td>
+      ${packs.prev ? `<td>${prev[p.vp] && p.price && prev[p.vp] !== p.price ? `${fmtTL(prev[p.vp])} (${p.price > prev[p.vp] ? '+' : ''}${Math.round((p.price / prev[p.vp] - 1) * 100)}%)` : '—'}</td>` : ''}</tr>`; }).join('')}</table>
     ${packs.changedAt ? `<div class="change">Fiyatlar ${new Date(packs.changedAt).toLocaleDateString('tr-TR')} tarihinde değişti.</div>` : ''}
-    <p class="muted">Son kontrol: ${new Date(packs.at).toLocaleString('tr-TR')} · Fiyatlar 6 saatte bir kendiliğinden kontrol edilir.</p>
+    <p class="muted">Son kontrol: Epic ${new Date(packs.at).toLocaleString('tr-TR')}${psPacks ? ` · PS5 ${new Date(psPacks.at).toLocaleString('tr-TR')}${psOld ? ' (PlayStation mağazası şu an okunamıyor, son bilinen fiyatlar)' : ''}` : ''} · Fiyatlar 6 saatte bir kendiliğinden kontrol edilir.</p>
     <h3>Epic Ödülleri iadesi</h3>
     <div class="exset"><label>İade oranı % <input id="rwPct" type="number" min="0" max="100" step="1" value="${lists.rewardPct ?? 20}"></label><button id="rwSave" class="primary small">Kaydet</button></div>
     <p class="muted">Epic'in ödeme sistemiyle yapılan V-Papel alımlarında Epic hesabına geri gelen bakiye (29.12.2026 itibarıyla %20). Epic değiştirirse buradan düzelt.</p>

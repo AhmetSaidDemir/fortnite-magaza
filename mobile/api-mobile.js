@@ -5,7 +5,7 @@ window.IS_MOBILE = true;
 (function () {
 const API = 'https://fortnite-api.com';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const APP_VERSION = '2.6', APP_CODE = 17;   // her yeni APK'da ikisi de artar (APP_CODE = android versionCode)
+const APP_VERSION = '2.7', APP_CODE = 18;   // her yeni APK'da ikisi de artar (APP_CODE = android versionCode)
 const UPDATE_URL = 'https://raw.githubusercontent.com/AhmetSaidDemir/fortnite-magaza/main/update/version.json';
 // GitHub'ın normal adresi ~5 dk önbellekli; API adresi anında güncel. Önce API, olmazsa normal adres.
 async function updJson() {
@@ -26,7 +26,7 @@ async function pool(items, n, fn) {
 
 // ---- Kayıtlar (telefonda kalır) ----
 const KEY = 'fnmagaza';
-const defaults = { cart: [], watch: [], balance: 0, rewardPct: 20, buyFrom: 'epic', exact: { rate: null, margin: null }, packs: null, shop: null, history: {} };
+const defaults = { cart: [], watch: [], balance: 0, rewardPct: 20, buyFrom: 'epic', exact: { rate: null, margin: null }, packs: null, psPacks: null, shop: null, history: {} };
 let db = null;
 function load() {
   if (db) return db;
@@ -310,6 +310,30 @@ async function findCosmetics(names, getJson) {
   }
   const seen = new Set(); return found.filter(c => !seen.has(c.id) && seen.add(c.id));
 }
+// ---- PS5 VP paket fiyatları (TL): Sony'nin Türkiye mağazasındaki ürün sayfalarından okunur ----
+const PS_IDS = ['MTAB800000000000', 'MTAB2K0000000000', 'MTAB4K0000000000', 'MTA12K0000000000'];   // 800, 2.400, 4.500, 12.500
+// Sony'ye hiç ulaşılamazsa kullanılan son bilinen fiyatlar (31.12.2026'da mağazadan okundu)
+const PS_KNOWN = { at: Date.UTC(2026, 11, 30, 23), items: [{ vp: 800, price: 230 }, { vp: 2400, price: 587 }, { vp: 4500, price: 944 }, { vp: 12500, price: 2298 }] };
+// Sayfanın içindeki ürün bilgisinden (ld+json) VP miktarı ve TL fiyatı; okunamazsa null
+function parsePsPack(html) {
+  const m = String(html).match(/<script[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/); if (!m) return null;
+  let j; try { j = JSON.parse(m[1]); } catch (e) { return null; }
+  const n = String(j.name || '').match(/([\d.,]+)\s*V-(?:Papel|Bucks)/i), o = Array.isArray(j.offers) ? j.offers[0] : j.offers;
+  if (!n || !o || o.priceCurrency !== 'TRY' || !(Number(o.price) > 0)) return null;
+  return { vp: Number(n[1].replace(/[.,]/g, '')), price: Number(o.price) };
+}
+// Dördü de okunursa kaydedilir; biri bile okunamazsa eski fiyatlar ve eski tarih kalır (yarım liste yanlış hesap yaptırır)
+async function fetchPsPacks() {
+  const got = await Promise.all(PS_IDS.map(async id => {
+    try { return parsePsPack(await fetch('https://store.playstation.com/tr-tr/product/EP1464-PPSA01923_00-' + id, { headers: { 'User-Agent': GG_UA, 'Accept-Language': 'tr-TR,tr;q=0.9' } }).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })); }
+    catch (e) { logErr('PS5 fiyatı alınamadı', id, e.message); return null; }
+  }));
+  load();
+  if (got.every(Boolean)) { db.psPacks = { at: Date.now(), items: got.sort((a, b) => a.vp - b.vp) }; save(); }
+  else logErr('PS5 fiyatları eksik okundu', got.filter(Boolean).length + '/' + PS_IDS.length);
+  return db.psPacks || PS_KNOWN;
+}
+
 let seasonCache = null;
 async function season(force) {
   if (!force && seasonCache && Date.now() - seasonCache.at < 3 * 3600e3) return seasonCache;
@@ -332,6 +356,7 @@ const num = x => (x === '' || x == null || isNaN(Number(x)) || Number(x) <= 0) ?
 window.api = {
   shop: wrap(force => getData(force)),
   packs: wrap(async force => { load(); if (!force && db.packs && Date.now() - db.packs.at < 6 * 3600e3) return db.packs; try { return await fetchPacks(); } catch (e) { if (db.packs) return db.packs; throw e; } }),
+  psPacks: wrap(async force => { load(); if (!force && db.psPacks && Date.now() - db.psPacks.at < 6 * 3600e3) return db.psPacks; return fetchPsPacks(); }),
   lists: wrap(lists),
   cartAdd: wrap(item => { load(); if (!db.cart.some(c => c.offerId === item.offerId)) db.cart.push(item); save(); return lists(); }),
   cartRemove: wrap(id => { load(); db.cart = db.cart.filter(c => c.offerId !== id); save(); return lists(); }),
@@ -355,7 +380,7 @@ window.api = {
     load();
     const report = [`Sürüm: ${APP_VERSION} (Android telefon), ${new Date().toLocaleString('tr-TR')}`,
       `Kaynaklar: mağaza ${shopS}; kozmetik ${cosS}; Epic VP fiyatları ${epicS}; fortnite.gg ${ggS}`,
-      `Son mağaza kaydı: ${db.shop ? new Date(db.shop.at).toLocaleString('tr-TR') + ', ' + db.shop.entries.length + ' ürün' : 'yok'}; VP fiyatları: ${db.packs ? new Date(db.packs.at).toLocaleString('tr-TR') : 'yok'}`,
+      `Son mağaza kaydı: ${db.shop ? new Date(db.shop.at).toLocaleString('tr-TR') + ', ' + db.shop.entries.length + ' ürün' : 'yok'}; VP fiyatları: ${db.packs ? new Date(db.packs.at).toLocaleString('tr-TR') : 'yok'}; PS5 fiyatları: ${db.psPacks ? new Date(db.psPacks.at).toLocaleString('tr-TR') : 'hiç alınamadı'}`,
       `Son hatalar:\n${errors.slice(-12).join('\n') || '(yok)'}`].join('\n');
     const prompt = `Fortnite Mağaza uygulamamın TELEFON sürümünde "Claude ile kontrol et" butonuna bastım. Uygulamayı tara, hata varsa bul, düzeltilmiş yeni APK'yı hazırlayıp gönder.\n` +
       `Kodun asıl hali, telefon sürümünün paketleme notları ve güncelleme yayınlama adımları GitHub'da: github.com/AhmetSaidDemir/fortnite-magaza (düzeltmeyi oraya yeni sürüm olarak yayınla ki herkesin telefonuna gitsin)\n\nDurum raporu:\n${report}`;

@@ -102,6 +102,11 @@ ipcMain.handle('packs', wrap(async force => {
   try { return await shop.fetchPacks(); }
   catch (e) { if (db.packs) return db.packs; throw e; }   // internet yoksa son bilinen fiyatlar
 }));
+ipcMain.handle('psPacks', wrap(async force => {   // PS5 fiyatları; Sony'ye ulaşılamazsa son bilinenler döner
+  const db = load();
+  if (!force && db.psPacks && Date.now() - db.psPacks.at < 6 * 3600e3) return db.psPacks;
+  return shop.fetchPsPacks();
+}));
 ipcMain.handle('lists', wrap(lists));
 ipcMain.handle('cartAdd', wrap(item => { const db = load(); if (!db.cart.some(c => c.offerId === item.offerId)) db.cart.push(item); save(); return lists(); }));
 ipcMain.handle('cartRemove', wrap(id => { const db = load(); db.cart = db.cart.filter(c => c.offerId !== id); save(); return lists(); }));
@@ -207,7 +212,7 @@ ipcMain.handle('diagnose', wrap(async () => {
   const report = [
     `Sürüm: ${require('./package.json').version} (Windows), ${new Date().toLocaleString('tr-TR')}`,
     `Kaynaklar: mağaza ${shopS}; kozmetik ${cosS}; Epic VP fiyatları ${epicS}; fortnite.gg ${ggS}`,
-    `Son mağaza kaydı: ${db.shop ? new Date(db.shop.at).toLocaleString('tr-TR') + ', ' + db.shop.entries.length + ' ürün' : 'yok'}; VP fiyatları: ${db.packs ? new Date(db.packs.at).toLocaleString('tr-TR') : 'yok'}`,
+    `Son mağaza kaydı: ${db.shop ? new Date(db.shop.at).toLocaleString('tr-TR') + ', ' + db.shop.entries.length + ' ürün' : 'yok'}; VP fiyatları: ${db.packs ? new Date(db.packs.at).toLocaleString('tr-TR') : 'yok'}; PS5 fiyatları: ${db.psPacks ? new Date(db.psPacks.at).toLocaleString('tr-TR') : 'hiç alınamadı'}`,
     `Son hatalar:\n${logTail || '(yok)'}`
   ].join('\n');
   const prompt = `Fortnite Mağaza uygulamamda "Claude ile kontrol et" butonuna bastım. Uygulamayı tara, hata varsa bul ve düzelt, sonra ne yaptığını kısaca söyle.\n` +

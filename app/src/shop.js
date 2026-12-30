@@ -114,6 +114,30 @@ async function fetchPacks() {
   return db.packs;
 }
 
+// ---- PS5 VP paket fiyatları (TL): Sony'nin Türkiye mağazasındaki ürün sayfalarından okunur ----
+const PS_IDS = ['MTAB800000000000', 'MTAB2K0000000000', 'MTAB4K0000000000', 'MTA12K0000000000'];   // 800, 2.400, 4.500, 12.500
+// Sony'ye hiç ulaşılamazsa kullanılan son bilinen fiyatlar (31.12.2026'da mağazadan okundu)
+const PS_KNOWN = { at: Date.UTC(2026, 11, 30, 23), items: [{ vp: 800, price: 230 }, { vp: 2400, price: 587 }, { vp: 4500, price: 944 }, { vp: 12500, price: 2298 }] };
+// Sayfanın içindeki ürün bilgisinden (ld+json) VP miktarı ve TL fiyatı; okunamazsa null
+function parsePsPack(html) {
+  const m = String(html).match(/<script[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/); if (!m) return null;
+  let j; try { j = JSON.parse(m[1]); } catch (e) { return null; }
+  const n = String(j.name || '').match(/([\d.,]+)\s*V-(?:Papel|Bucks)/i), o = Array.isArray(j.offers) ? j.offers[0] : j.offers;
+  if (!n || !o || o.priceCurrency !== 'TRY' || !(Number(o.price) > 0)) return null;
+  return { vp: Number(n[1].replace(/[.,]/g, '')), price: Number(o.price) };
+}
+// Dördü de okunursa kaydedilir; biri bile okunamazsa eski fiyatlar ve eski tarih kalır (yarım liste yanlış hesap yaptırır)
+async function fetchPsPacks() {
+  const got = await Promise.all(PS_IDS.map(async id => {
+    try { return parsePsPack(await get('https://store.playstation.com/tr-tr/product/EP1464-PPSA01923_00-' + id, { text: true })); }
+    catch (e) { log('PS5 fiyatı alınamadı', id, e.message); return null; }
+  }));
+  const db = load();
+  if (got.every(Boolean)) { db.psPacks = { at: Date.now(), items: got.sort((a, b) => a.vp - b.vp) }; save(); }
+  else log('PS5 fiyatları eksik okundu', got.filter(Boolean).length + '/' + PS_IDS.length);
+  return db.psPacks || PS_KNOWN;
+}
+
 // ---- Bütün kozmetikler ve son güncellemeyle eklenenler (sızıntılar) ----
 // Büyük liste (17 bin+), ayrı bir dosyada saklanır, günde bir yenilenir
 const fs = require('fs');
@@ -150,4 +174,4 @@ async function newCosmetics() {
   return { date: d.date, build: d.build, previousBuild: d.previousBuild, items };
 }
 
-module.exports = { shapeCos, fetchShop, fetchHistory, lastSeen, searchCosmetics, fetchPacks, allCosmetics, newCosmetics };
+module.exports = { shapeCos, fetchShop, fetchHistory, lastSeen, searchCosmetics, fetchPacks, fetchPsPacks, PS_KNOWN, parsePsPack, allCosmetics, newCosmetics };

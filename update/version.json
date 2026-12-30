@@ -1,20 +1,20 @@
 {
   "pc": {
-    "version": "0.8.0",
+    "version": "0.9.0",
     "notes": [
-      "Sepette \"VP'yi nereden alıyorsun?\" seçimi: PC / Telefon ya da PS5",
-      "PS5 seçilince iade düşülmez, sadece paketlerle hesaplanır; Epic'ten alsan ne kadar ucuza geleceğini gösterir"
+      "PS5'in VP fiyatları artık doğrudan PlayStation mağazasından geliyor, zam gelince kendiliğinden değişir",
+      "VP fiyatları sekmesinde Epic ve PS5 fiyatları yan yana"
     ],
-    "bundle": "https://raw.githubusercontent.com/AhmetSaidDemir/fortnite-magaza/main/update/pc-bundle-0.8.0.json",
-    "sha256": "3eecb2c42d7ce8d6814b2e89f1b67945bf34b8d57dc4eedf0ec16a573232b249"
+    "bundle": "https://raw.githubusercontent.com/AhmetSaidDemir/fortnite-magaza/main/update/pc-bundle-0.9.0.json",
+    "sha256": "d29159a994d3d1533d4b45b85ad10db7aba3d63d5576cfa64f6cc48de53a48df"
   },
   "android": {
-    "version": "2.6",
-    "code": 17,
+    "version": "2.7",
+    "code": 18,
     "apk": "https://github.com/AhmetSaidDemir/fortnite-magaza/raw/main/update/FortniteMagaza.apk",
     "notes": [
-      "Sepette \"VP'yi nereden alıyorsun?\" seçimi: PC / Telefon ya da PS5",
-      "PS5 seçilince iade düşülmez, sadece paketlerle hesaplanır; Epic'ten alsan ne kadar ucuza geleceğini gösterir"
+      "PS5'in VP fiyatları artık doğrudan PlayStation mağazasından geliyor, zam gelince kendiliğinden değişir",
+      "VP fiyatları sekmesinde Epic ve PS5 fiyatları yan yana"
     ]
   }
 }

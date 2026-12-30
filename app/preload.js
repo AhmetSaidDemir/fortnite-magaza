@@ -4,6 +4,7 @@ const call = (ch, ...a) => ipcRenderer.invoke(ch, ...a);
 contextBridge.exposeInMainWorld('api', {
   shop: force => call('shop', force),
   packs: force => call('packs', force),
+  psPacks: force => call('psPacks', force),
   lists: () => call('lists'),
   cartAdd: item => call('cartAdd', item),
   cartRemove: id => call('cartRemove', id),
