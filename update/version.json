@@ -5,7 +5,7 @@
       "Sol altta 'Güncelleme var mı?' tuşu: basınca hemen bakar (telefonda üstteki ⬆)",
       "Güncellemeler artık GitHub önbelleğini beklemeden anında görünür"
     ],
-    "bundle": "https://raw.githubusercontent.com/AhmetSaidDemir/fortnite-magaza/main/update/pc-bundle.json",
+    "bundle": "https://raw.githubusercontent.com/AhmetSaidDemir/fortnite-magaza/main/update/pc-bundle-0.6.7.json",
     "sha256": "65bec71127b680b4b865a8128370d1e33feb8cf87dbbbca238ff8dfee039bcf4"
   },
   "android": {
