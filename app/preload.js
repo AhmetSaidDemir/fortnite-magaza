@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld('api', {
   search: q => call('search', q),
   cosmetics: force => call('cosmetics', force),
   leaks: () => call('leaks'),
+  season: force => call('season', force),
   history: id => call('history', id),
   open: url => call('open', url),
   diagnose: () => call('diagnose'),

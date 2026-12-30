@@ -28,7 +28,7 @@ const watched = id => lists.watch.some(w => w.id === id);
 const mainItem = e => e.items.find(i => i.kind === 'br') || e.items[0];
 
 // ---- Sekmeler ----
-const VIEWS = { shop: 'vShop', cos: 'vCos', leaks: 'vLeaks', free: 'vFree', cart: 'vCart', watch: 'vWatch', packs: 'vPacks' };
+const VIEWS = { shop: 'vShop', cos: 'vCos', leaks: 'vLeaks', free: 'vFree', cart: 'vCart', watch: 'vWatch', packs: 'vPacks', season: 'vSeason' };
 function go(v) {
   document.querySelector('.main').scrollTop = 0; window.scrollTo(0, 0);
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.view === v));
@@ -39,6 +39,7 @@ function go(v) {
   if (v === 'cos') loadCos();
   if (v === 'leaks') { if (!$('leakGG').classList.contains('hidden')) loadGGLeaks(); else loadLeaks(); }
   if (v === 'free') loadFree();
+  if (v === 'season') loadSeason();
 }
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => go(b.dataset.view));
 
@@ -94,6 +95,7 @@ function card(e) {
 
 function renderShop() {
   if (!shop) return;
+  renderWatchHits();
   const list = filtered(); const box = $('shopList'); box.innerHTML = '';
   $('shopMsg').classList.toggle('hidden', !!list.length); $('shopMsg').textContent = 'Bu filtreyle ürün yok.';
   $('shopInfo').textContent = `${list.length} ürün`;
@@ -117,6 +119,54 @@ function renderShop() {
     es.forEach(e => g.appendChild(card(e))); s.appendChild(g); box.appendChild(s);
   }
 }
+// ---- Takip kartı: takip listesindekilerden şu an mağazada olanlar, mağazanın en üstünde ----
+function renderWatchHits() {
+  const box = $('watchHits'); if (!box) return;
+  const hits = shop ? lists.watch.map(w => ({ w, e: shop.entries.find(x => x.items.some(i => i.id === w.id)) })).filter(h => h.e) : [];
+  box.classList.toggle('hidden', !hits.length); if (!hits.length) { box.innerHTML = ''; return; }
+  box.innerHTML = `<div class="wh-title">🔔 Takip ettiğin ${hits.length} ürün şu an mağazada</div><div class="wh-row">${hits.map((h, k) =>
+    `<button class="wh-it" data-k="${k}"><img src="${esc(h.w.img)}"><span><b>${esc(h.w.name)}</b><em><i class="vpi"></i>${fmtVP(h.e.price)} · ${esc(left(h.e.outDate))}</em></span></button>`).join('')}</div>`;
+  box.querySelectorAll('.wh-it').forEach(b => b.onclick = () => openDetail(hits[+b.dataset.k].e));
+}
+
+// ---- Sezon sekmesi ----
+let seasonData = null, seasonTimer = null;
+async function loadSeason(force) {
+  if (seasonData && !force) return renderSeason();
+  $('seasonBox').innerHTML = '<div class="msg">Yükleniyor…</div>';
+  const r = await api.season(!!force);
+  if (!r.ok) { $('seasonBox').innerHTML = `<div class="msg">Sezon bilgisi alınamadı: ${esc(r.error)}</div>`; return; }
+  seasonData = r.data; renderSeason();
+}
+$('seasonReload').onclick = () => loadSeason(true);
+function tlFor(vp) { const c = typeof cheapest === 'function' && packs ? cheapest(vp) : null; return c && c.total ? fmtTL(c.total) : ''; }
+function renderSeason() {
+  const d = seasonData, box = $('seasonBox'); clearInterval(seasonTimer);
+  let h = '';
+  if (d.end) h += `<div class="scard count"><div class="muted">${esc(d.passName || 'Bu sezon')} · ${esc(d.endText)} tarihinde bitiyor</div><div id="seasonLeft" class="bigcount"></div></div>`;
+  h += `<div class="sgrid">`;
+  h += `<div class="scard"><h3>Savaş Bileti</h3>
+    ${d.bpVP ? `<div class="price"><i class="vpi"></i>${fmtVP(d.bpVP)} V-Papel${tlFor(d.bpVP) ? `<span class="muted"> · en ucuz ≈ ${tlFor(d.bpVP)}</span>` : ''}</div>` : ''}
+    ${d.bpBack ? `<p>Seviye atladıkça toplam ${fmtVP(d.bpBack)} V-Papel geri veriyor, bir sonraki bileti bedavaya alırsın.</p>` : ''}
+    <p class="muted">Tayfa üyeliğinde bilet zaten dahil.</p>
+    <button class="primary small" data-web="https://www.fortnite.com/battle-pass?lang=tr" data-t="Savaş Bileti">İçindeki kostümlere bak</button></div>`;
+  h += `<div class="scard"><h3>Fortnite Tayfası</h3>
+    ${d.crewTL ? `<div class="price">₺${d.crewTL.toLocaleString('tr-TR', { minimumFractionDigits: 2 })} <span class="muted">/ ay</span></div>` : ''}
+    ${d.crewIncludes ? `<p>Dahil: ${esc(d.crewIncludes)}</p>` : ''}
+    ${d.crewTiers.length ? `<div class="tiers">${d.crewTiers.map(t => `<div><b>${esc(t.tier)}</b><span>${esc(t.months)}</span><em><i class="vpi"></i>${fmtVP(t.vp)}${tlFor(t.vp) ? ` <small class="muted">(paketle ≈ ${tlFor(t.vp)})</small>` : ''}</em></div>`).join('')}</div><p class="muted">Her ay verilen V-Papel, abonelik süresi uzadıkça artıyor.</p>` : ''}
+    ${d.crewSkin ? `<p>Bu ayın Tayfa kostümü: <b>${esc(d.crewSkin)}</b></p>` : ''}
+    <button class="primary small" data-web="https://www.fortnite.com/fortnite-crew-subscription?lang=tr" data-t="Fortnite Tayfası">Bu ayın içeriğine bak</button></div>`;
+  h += `</div>`;
+  if (d.news.length) h += `<h3 class="shead">Oyun içi haberler</h3><div class="newsgrid">${d.news.map(n => `<div class="news">${n.img ? `<img loading="lazy" src="${esc(n.img)}">` : ''}<b>${esc(n.title)}</b><p>${esc(n.body)}</p></div>`).join('')}</div>`;
+  if (!d.end && !d.bpVP && !d.crewTL && !d.news.length) h = '<div class="msg">Epic\'in sayfalarından bilgi okunamadı. ⟳ ile tekrar dene.</div>';
+  box.innerHTML = h;
+  box.querySelectorAll('[data-web]').forEach(b => b.onclick = () => openWeb(b.dataset.web, b.dataset.t, "Epic'in kendi sayfası"));
+  const tick = () => { const el = $('seasonLeft'); if (!el) return clearInterval(seasonTimer); let ms = d.end - Date.now(); if (ms < 0) { el.textContent = 'Sezon bitti, yeni sezon bilgisi bekleniyor'; return; }
+    const dd = Math.floor(ms / 864e5), hh = Math.floor(ms / 36e5) % 24, mm = Math.floor(ms / 6e4) % 60;
+    el.innerHTML = `<b>${dd}</b><span>gün</span><b>${hh}</b><span>saat</span><b>${mm}</b><span>dakika</span>`; };
+  if (d.end) { tick(); seasonTimer = setInterval(tick, 30e3); }
+}
+
 // ---- Vitrin sırası ----
 // Ünlü anlaşmalar (yeni → eski), paketler (yeni → eski), diğer eşyalar, şarkılar, arabalar.
 // "Paket" = içinde kostüm olan teklif (tek kostüm de sayılır). "Yeni" = ilk kez mağazaya gelen.
@@ -179,6 +229,13 @@ async function add360(ids, title) {
   const b = document.createElement('button'); b.textContent = '🔄 360° gör'; b.className = 'b360';
   b.onclick = () => open360(d.id ? 'https://fortnite.gg/cosmetics?id=' + encodeURIComponent(d.id) : 'https://fortnite.gg/cosmetics?search=' + encodeURIComponent(d.search || title), title, !d.id);
   $('mtabs').appendChild(b);
+}
+function openWeb(url, title, sub) {
+  $('ggTitle').textContent = title; $('gg360').querySelector('.muted').textContent = sub || '';
+  const box = $('ggBox'); box.innerHTML = '';
+  const w = document.createElement(window.IS_MOBILE ? 'iframe' : 'webview');
+  w.setAttribute('src', url); if (!window.IS_MOBILE) w.setAttribute('partition', 'persist:fngg');
+  box.appendChild(w); $('gg360').classList.remove('hidden');
 }
 function open360(url, title, isSearch) {
   $('ggTitle').textContent = title + ' · 360°';

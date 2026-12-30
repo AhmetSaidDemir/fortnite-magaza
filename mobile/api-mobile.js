@@ -5,7 +5,7 @@ window.IS_MOBILE = true;
 (function () {
 const API = 'https://fortnite-api.com';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const APP_VERSION = '2.1', APP_CODE = 12;   // her yeni APK'da ikisi de artar (APP_CODE = android versionCode)
+const APP_VERSION = '2.2', APP_CODE = 13;   // her yeni APK'da ikisi de artar (APP_CODE = android versionCode)
 const UPDATE_URL = 'https://raw.githubusercontent.com/AhmetSaidDemir/fortnite-magaza/main/update/version.json';
 // GitHub'ın normal adresi ~5 dk önbellekli; API adresi anında güncel. Önce API, olmazsa normal adres.
 async function updJson() {
@@ -233,6 +233,46 @@ async function ggFind(ids) {
   return hit ? { id: hit } : { search: firstName || '' };
 }
 
+
+// ---- Sezon sekmesi: Epic'in kendi sayfalarından sezon bitişi, Savaş Bileti ve Tayfa bilgileri + oyun içi haberler ----
+const TR_MONTHS = { ocak: 0, şubat: 1, mart: 2, nisan: 3, mayıs: 4, haziran: 5, temmuz: 6, ağustos: 7, eylül: 8, ekim: 9, kasım: 10, aralık: 11 };
+const pageText = html => String(html).replace(/<script[\s\S]*?<\/script>/g, ' ').replace(/<style[\s\S]*?<\/style>/g, ' ').replace(/<[^>]+>/g, ' ')
+  .replace(/&#x27;|&#39;|&apos;/g, "'").replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ');
+function parseSeason(bpHtml, crewHtml, news) {
+  const bt = pageText(bpHtml), ct = pageText(crewHtml), out = { news: [] };
+  const t = (String(bpHtml).match(/<title>([^<]*)/) || [])[1] || '';
+  out.passName = t.replace(/^Fortnite Battle Royale\s*-\s*/i, '').trim();               // örn. "Sonsuz Savaş Bileti"
+  const m = bt.match(/(\d{1,2}) (Ocak|Şubat|Mart|Nisan|Mayıs|Haziran|Temmuz|Ağustos|Eylül|Ekim|Kasım|Aralık) (\d{4})'?(?:de|da|te|ta)? sona eriyor/i);
+  if (m) { out.endText = `${m[1]} ${m[2]} ${m[3]}`; out.end = Date.UTC(+m[3], TR_MONTHS[m[2].toLocaleLowerCase('tr')], +m[1], 7, 0); } // ABD doğu saatiyle gece ≈ TSİ sabah
+  const p = bt.match(/(\d[\d.]*) V-Papel karşılığında/); if (p) out.bpVP = Number(p[1].replace(/\./g, ''));
+  const back = bt.match(/toplamda (\d[\d.]*) V-Papel kazan/i); if (back) out.bpBack = Number(back[1].replace(/\./g, ''));
+  const cp = ct.match(/aylık sadece ₺\s?([\d.]+,\d{2}|[\d.]+)/i); if (cp) out.crewTL = Number(cp[1].replace(/\./g, '').replace(',', '.'));
+  const inc = ct.match(/karşılığında (.{5,120}?)(?:'a|'e|'ya|'ye) tamamen erişebiliyor/); if (inc) out.crewIncludes = inc[1].trim();
+  out.crewTiers = [...ct.matchAll(/(Temel|Bronz|Gümüş|Altın) \| ([\d+\-]+ Ay): ([\d.]+) V-Papel/g)].map(x => ({ tier: x[1], months: x[2], vp: Number(x[3].replace(/\./g, '')) }));
+  const ki = ct.search(/\s(Kıyafet|KIYAFET) \((Fortnite|FORTNİTE)/);   // "N.E.K.O. Kıyafet (Fortnite Tarzı)": adın kelimeleri büyük harfle başlar
+  if (ki > 0) { const words = ct.slice(Math.max(0, ki - 60), ki).trim().split(' '), name = [];
+    while (words.length && name.length < 4 && /^[A-ZÇĞİÖŞÜ0-9]/.test(words[words.length - 1])) name.unshift(words.pop());
+    if (name.length) out.crewSkin = name.join(' '); }
+  for (const n of ((news && news.data && news.data.motds) || [])) {
+    if (!n.title || n.title === '-' || n.hidden) continue;
+    out.news.push({ title: n.title, body: n.body || '', img: n.tileImage || n.image || '' });
+  }
+  out.newsImg = news && news.data && news.data.image || '';
+  return out;
+}
+let seasonCache = null;
+async function season(force) {
+  if (!force && seasonCache && Date.now() - seasonCache.at < 3 * 3600e3) return seasonCache;
+  const H = { 'User-Agent': GG_UA, 'Accept-Language': 'tr-TR,tr;q=0.9' };
+  const [bp, crew, news] = await Promise.all([
+    fetch('https://www.fortnite.com/battle-pass?lang=tr', { headers: H }).then(r => r.text()).catch(e => { logErr('sezon', e.message); return ''; }),
+    fetch('https://www.fortnite.com/fortnite-crew-subscription?lang=tr', { headers: H }).then(r => r.text()).catch(e => { logErr('tayfa', e.message); return ''; }),
+    get('https://fortnite-api.com/v2/news/br?language=tr').catch(e => { logErr('haberler', e.message); return null; })
+  ]);
+  seasonCache = Object.assign(parseSeason(bp, crew, news), { at: Date.now() });
+  return seasonCache;
+}
+
 // ---- Arayüzün kullandığı köprü (bilgisayardaki preload.js ile aynı isimler) ----
 const wrap = fn => async (...a) => { try { return { ok: true, data: await fn(...a) }; } catch (e) { logErr('hata', e.message || String(e)); return { ok: false, error: e.message || String(e) }; } };
 const lists = () => { load(); return { cart: db.cart, watch: db.watch, balance: db.balance, exact: db.exact || { rate: null, margin: null }, rewardPct: db.rewardPct ?? 20 }; };
@@ -274,6 +314,7 @@ window.api = {
   updateCheck: wrap(async () => { const j = await updJson(); const a = j.android; return a && a.code > APP_CODE ? { version: a.version, notes: a.notes || [], apk: a.apk } : null; }),
   updateInstall: wrap(async () => { const j = await updJson(); if (j.android && j.android.apk) window.open(j.android.apk, '_blank'); return 'mobile'; }),
   version: wrap(() => APP_VERSION),
+  season: wrap(force => season(force)),
   ggFind: wrap(ids => ggFind(ids)),
   onUpdated: fn => updatedFns.push(fn)
 };

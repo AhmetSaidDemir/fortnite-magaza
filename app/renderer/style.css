@@ -160,6 +160,29 @@ nav button.on svg { color: #c4b5fd; }
 .ggbox { flex: 1; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); background: #111; }
 .ggbox webview, .ggbox iframe { width: 100%; height: 100%; border: 0; display: block; }
 
+/* ---- Takip kartı ---- */
+.watchhits { margin: 0 0 18px; padding: 12px 14px; border-radius: 16px; background: linear-gradient(135deg, #8b5cf633, #22d3ee1f); border: 1px solid #8b5cf666; }
+.wh-title { font-weight: 700; margin-bottom: 10px; }
+.wh-row { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 2px; }
+.wh-it { flex: none; display: flex; align-items: center; gap: 10px; padding: 6px 12px 6px 6px; border-radius: 12px; background: #0008; text-align: left; }
+.wh-it img { width: 52px; height: 52px; border-radius: 9px; object-fit: cover; background: radial-gradient(circle at 50% 35%, #4b3a8f, #1a1440 75%); }
+.wh-it span { display: flex; flex-direction: column; gap: 3px; } .wh-it b { font-size: 13px; } .wh-it em { font-style: normal; font-size: 12px; color: #cfc8ea; display: flex; align-items: center; gap: 4px; }
+
+/* ---- Sezon ---- */
+.scard { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.scard h3 { margin: 0; font: 22px/1 Anton, sans-serif; letter-spacing: .5px; text-transform: uppercase; }
+.scard p { margin: 0; font-size: 13.5px; line-height: 1.45; }
+.scard .price { font-size: 20px; font-weight: 700; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.scard.count { margin-bottom: 14px; background: linear-gradient(135deg, #8b5cf640, #1a1440); }
+.bigcount { display: flex; align-items: baseline; gap: 6px; } .bigcount b { font: 44px/1 Anton, sans-serif; } .bigcount span { color: var(--muted); margin-right: 12px; }
+.sgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+.tiers { display: grid; gap: 4px; width: 100%; } .tiers div { display: grid; grid-template-columns: 70px 80px 1fr; gap: 8px; font-size: 13px; align-items: center; padding: 4px 8px; border-radius: 8px; background: #ffffff08; }
+.tiers em { font-style: normal; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.shead { margin: 22px 0 10px; font: 20px/1 Anton, sans-serif; letter-spacing: .5px; text-transform: uppercase; }
+.newsgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.news { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; }
+.news img { width: 100%; aspect-ratio: 16/9; object-fit: cover; display: block; } .news b { padding: 10px 12px 4px; } .news p { margin: 0; padding: 0 12px 12px; font-size: 13px; color: #cfc8ea; line-height: 1.4; }
+
 /* ---- Sepet ---- */
 .cartwrap { display: grid; grid-template-columns: 1fr 380px; gap: 24px; align-items: start; }
 .crow { display: flex; align-items: center; gap: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 10px 12px; margin-bottom: 10px; }
@@ -283,6 +306,7 @@ img[src=''], img:not([src]) { visibility: hidden; }
   .ptable { min-width: 0; width: 100%; font-size: 13px; } .ptable td, .ptable th { padding: 10px; }
   .freebox { height: calc(100vh - 190px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
   .toast { left: 50%; bottom: calc(env(safe-area-inset-bottom) + 80px); }
+  .bigcount b { font-size: 34px; } .sgrid { grid-template-columns: 1fr; } .tiers div { grid-template-columns: 56px 64px 1fr; }
   .gg360 { padding: calc(env(safe-area-inset-top) + 8px) 8px calc(env(safe-area-inset-bottom) + 8px); }
   .gghead .muted { display: none; }
   .updbar { margin: 8px 12px 0; top: calc(env(safe-area-inset-top) + 52px); }

@@ -124,11 +124,50 @@ ipcMain.handle('leaks', wrap(async () => {
   for (const i of n.items) { const h = hist[i.id]; i.seen = h ? h.dates.length > 0 : null; i.last = h && h.dates.length ? h.dates[h.dates.length - 1] : null; }
   return n;
 }));
+
+// ---- Sezon sekmesi: Epic'in kendi sayfalarından sezon bitişi, Savaş Bileti ve Tayfa bilgileri + oyun içi haberler ----
+const TR_MONTHS = { ocak: 0, şubat: 1, mart: 2, nisan: 3, mayıs: 4, haziran: 5, temmuz: 6, ağustos: 7, eylül: 8, ekim: 9, kasım: 10, aralık: 11 };
+const pageText = html => String(html).replace(/<script[\s\S]*?<\/script>/g, ' ').replace(/<style[\s\S]*?<\/style>/g, ' ').replace(/<[^>]+>/g, ' ')
+  .replace(/&#x27;|&#39;|&apos;/g, "'").replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ');
+function parseSeason(bpHtml, crewHtml, news) {
+  const bt = pageText(bpHtml), ct = pageText(crewHtml), out = { news: [] };
+  const t = (String(bpHtml).match(/<title>([^<]*)/) || [])[1] || '';
+  out.passName = t.replace(/^Fortnite Battle Royale\s*-\s*/i, '').trim();               // örn. "Sonsuz Savaş Bileti"
+  const m = bt.match(/(\d{1,2}) (Ocak|Şubat|Mart|Nisan|Mayıs|Haziran|Temmuz|Ağustos|Eylül|Ekim|Kasım|Aralık) (\d{4})'?(?:de|da|te|ta)? sona eriyor/i);
+  if (m) { out.endText = `${m[1]} ${m[2]} ${m[3]}`; out.end = Date.UTC(+m[3], TR_MONTHS[m[2].toLocaleLowerCase('tr')], +m[1], 7, 0); } // ABD doğu saatiyle gece ≈ TSİ sabah
+  const p = bt.match(/(\d[\d.]*) V-Papel karşılığında/); if (p) out.bpVP = Number(p[1].replace(/\./g, ''));
+  const back = bt.match(/toplamda (\d[\d.]*) V-Papel kazan/i); if (back) out.bpBack = Number(back[1].replace(/\./g, ''));
+  const cp = ct.match(/aylık sadece ₺\s?([\d.]+,\d{2}|[\d.]+)/i); if (cp) out.crewTL = Number(cp[1].replace(/\./g, '').replace(',', '.'));
+  const inc = ct.match(/karşılığında (.{5,120}?)(?:'a|'e|'ya|'ye) tamamen erişebiliyor/); if (inc) out.crewIncludes = inc[1].trim();
+  out.crewTiers = [...ct.matchAll(/(Temel|Bronz|Gümüş|Altın) \| ([\d+\-]+ Ay): ([\d.]+) V-Papel/g)].map(x => ({ tier: x[1], months: x[2], vp: Number(x[3].replace(/\./g, '')) }));
+  const ki = ct.search(/\s(Kıyafet|KIYAFET) \((Fortnite|FORTNİTE)/);   // "N.E.K.O. Kıyafet (Fortnite Tarzı)": adın kelimeleri büyük harfle başlar
+  if (ki > 0) { const words = ct.slice(Math.max(0, ki - 60), ki).trim().split(' '), name = [];
+    while (words.length && name.length < 4 && /^[A-ZÇĞİÖŞÜ0-9]/.test(words[words.length - 1])) name.unshift(words.pop());
+    if (name.length) out.crewSkin = name.join(' '); }
+  for (const n of ((news && news.data && news.data.motds) || [])) {
+    if (!n.title || n.title === '-' || n.hidden) continue;
+    out.news.push({ title: n.title, body: n.body || '', img: n.tileImage || n.image || '' });
+  }
+  out.newsImg = news && news.data && news.data.image || '';
+  return out;
+}
+let seasonCache = null;
+ipcMain.handle('season', wrap(async force => {
+  if (!force && seasonCache && Date.now() - seasonCache.at < 3 * 3600e3) return seasonCache;
+  const f = (u, json) => require('electron').net.fetch(u, { headers: { 'User-Agent': CHROME_UA, 'Accept-Language': 'tr-TR,tr;q=0.9' } }).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status + ' ' + u); return json ? r.json() : r.text(); });
+  const [bp, crew, news] = await Promise.all([
+    f('https://www.fortnite.com/battle-pass?lang=tr').catch(e => { log('sezon', e.message); return ''; }),
+    f('https://www.fortnite.com/fortnite-crew-subscription?lang=tr').catch(e => { log('tayfa', e.message); return ''; }),
+    f('https://fortnite-api.com/v2/news/br?language=tr', true).catch(e => { log('haberler', e.message); return null; })
+  ]);
+  seasonCache = Object.assign(parseSeason(bp, crew, news), { at: Date.now() });
+  return seasonCache;
+}));
 // Uygulama içindeki fortnite.gg sayfası (Bedava sekmesi): başka sitelere giden linkler tarayıcıda açılsın
 app.on('web-contents-created', (e, wc) => {
   if (wc.getType() !== 'webview') return;
   wc.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
-  wc.on('will-navigate', (ev, url) => { if (!/^https:\/\/([a-z0-9-]+\.)?fortnite\.gg\//.test(url)) { ev.preventDefault(); shell.openExternal(url); } });
+  wc.on('will-navigate', (ev, url) => { if (!/^https:\/\/([a-z0-9-]+\.)?fortnite\.(gg|com)\//.test(url)) { ev.preventDefault(); shell.openExternal(url); } });
 });
 // ---- "Claude ile kontrol et" butonu ----
 // Uygulamanın durumunu toplar (sürüm, veri kaynakları, son hatalar), Claude'da hazır mesajla yeni sohbet açar.
