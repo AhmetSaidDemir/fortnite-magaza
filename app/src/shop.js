@@ -150,4 +150,4 @@ async function newCosmetics() {
   return { date: d.date, build: d.build, previousBuild: d.previousBuild, items };
 }
 
-module.exports = { fetchShop, fetchHistory, lastSeen, searchCosmetics, fetchPacks, allCosmetics, newCosmetics };
+module.exports = { shapeCos, fetchShop, fetchHistory, lastSeen, searchCosmetics, fetchPacks, allCosmetics, newCosmetics };

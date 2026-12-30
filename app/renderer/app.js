@@ -140,6 +140,7 @@ async function loadSeason(force) {
 }
 $('seasonReload').onclick = () => loadSeason(true);
 function tlFor(vp) { const c = typeof cheapest === 'function' && packs ? cheapest(vp) : null; return c && c.total ? fmtTL(c.total) : ''; }
+const itemGrid = arr => arr && arr.length ? `<div class="sitems">${arr.map((c, k) => `<button class="sitem" data-k="${k}"><img loading="lazy" src="${esc(c.img || c.icon)}"><b>${esc(c.name)}</b><span>${esc(c.type || '')}</span></button>`).join('')}</div>` : '';
 function renderSeason() {
   const d = seasonData, box = $('seasonBox'); clearInterval(seasonTimer);
   let h = '';
@@ -149,18 +150,18 @@ function renderSeason() {
     ${d.bpVP ? `<div class="price"><i class="vpi"></i>${fmtVP(d.bpVP)} V-Papel${tlFor(d.bpVP) ? `<span class="muted"> · en ucuz ≈ ${tlFor(d.bpVP)}</span>` : ''}</div>` : ''}
     ${d.bpBack ? `<p>Seviye atladıkça toplam ${fmtVP(d.bpBack)} V-Papel geri veriyor, bir sonraki bileti bedavaya alırsın.</p>` : ''}
     <p class="muted">Tayfa üyeliğinde bilet zaten dahil.</p>
-    <button class="primary small" data-web="https://www.fortnite.com/battle-pass?lang=tr" data-t="Savaş Bileti">İçindeki kostümlere bak</button></div>`;
+    ${d.bpItems && d.bpItems.length ? `<h4>Biletteki kostümler</h4>${itemGrid(d.bpItems)}` : ''}</div>`;
   h += `<div class="scard"><h3>Fortnite Tayfası</h3>
     ${d.crewTL ? `<div class="price">₺${d.crewTL.toLocaleString('tr-TR', { minimumFractionDigits: 2 })} <span class="muted">/ ay</span></div>` : ''}
     ${d.crewIncludes ? `<p>Dahil: ${esc(d.crewIncludes)}</p>` : ''}
     ${d.crewTiers.length ? `<div class="tiers">${d.crewTiers.map(t => `<div><b>${esc(t.tier)}</b><span>${esc(t.months)}</span><em><i class="vpi"></i>${fmtVP(t.vp)}${tlFor(t.vp) ? ` <small class="muted">(paketle ≈ ${tlFor(t.vp)})</small>` : ''}</em></div>`).join('')}</div><p class="muted">Her ay verilen V-Papel, abonelik süresi uzadıkça artıyor.</p>` : ''}
-    ${d.crewSkin ? `<p>Bu ayın Tayfa kostümü: <b>${esc(d.crewSkin)}</b></p>` : ''}
-    <button class="primary small" data-web="https://www.fortnite.com/fortnite-crew-subscription?lang=tr" data-t="Fortnite Tayfası">Bu ayın içeriğine bak</button></div>`;
+    ${d.crewItems && d.crewItems.length ? `<h4>Bu ayın Tayfa paketi</h4>${itemGrid(d.crewItems)}` : d.crewSkin ? `<p>Bu ayın Tayfa kostümü: <b>${esc(d.crewSkin)}</b></p>` : ''}</div>`;
   h += `</div>`;
   if (d.news.length) h += `<h3 class="shead">Oyun içi haberler</h3><div class="newsgrid">${d.news.map(n => `<div class="news">${n.img ? `<img loading="lazy" src="${esc(n.img)}">` : ''}<b>${esc(n.title)}</b><p>${esc(n.body)}</p></div>`).join('')}</div>`;
   if (!d.end && !d.bpVP && !d.crewTL && !d.news.length) h = '<div class="msg">Epic\'in sayfalarından bilgi okunamadı. ⟳ ile tekrar dene.</div>';
   box.innerHTML = h;
-  box.querySelectorAll('[data-web]').forEach(b => b.onclick = () => openWeb(b.dataset.web, b.dataset.t, "Epic'in kendi sayfası"));
+  box.querySelectorAll('.scard').forEach(card => { const arr = card.querySelector('h3').textContent.includes('Tayfa') ? d.crewItems : d.bpItems;
+    card.querySelectorAll('.sitem').forEach(b => b.onclick = () => openCos(arr[+b.dataset.k])); });
   const tick = () => { const el = $('seasonLeft'); if (!el) return clearInterval(seasonTimer); let ms = d.end - Date.now(); if (ms < 0) { el.textContent = 'Sezon bitti, yeni sezon bilgisi bekleniyor'; return; }
     const dd = Math.floor(ms / 864e5), hh = Math.floor(ms / 36e5) % 24, mm = Math.floor(ms / 6e4) % 60;
     el.innerHTML = `<b>${dd}</b><span>gün</span><b>${hh}</b><span>saat</span><b>${mm}</b><span>dakika</span>`; };

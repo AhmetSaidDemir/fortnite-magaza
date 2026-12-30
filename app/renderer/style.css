@@ -183,6 +183,13 @@ nav button.on svg { color: #c4b5fd; }
 .news { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; }
 .news img { width: 100%; aspect-ratio: 16/9; object-fit: cover; display: block; } .news b { padding: 10px 12px 4px; } .news p { margin: 0; padding: 0 12px 12px; font-size: 13px; color: #cfc8ea; line-height: 1.4; }
 
+.scard h4 { margin: 8px 0 0; font-size: 13px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .4px; }
+.sitems { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; width: 100%; }
+.sitem { padding: 6px; border-radius: 12px; background: #ffffff0d; display: flex; flex-direction: column; gap: 3px; text-align: left; }
+.sitem:hover { background: #ffffff1a; }
+.sitem img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 9px; background: radial-gradient(circle at 50% 35%, #4b3a8f, #1a1440 75%); }
+.sitem b { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .sitem span { font-size: 11px; color: var(--muted); }
+
 /* ---- Sepet ---- */
 .cartwrap { display: grid; grid-template-columns: 1fr 380px; gap: 24px; align-items: start; }
 .crow { display: flex; align-items: center; gap: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 10px 12px; margin-bottom: 10px; }

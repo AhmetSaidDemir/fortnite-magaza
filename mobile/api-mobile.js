@@ -5,7 +5,7 @@ window.IS_MOBILE = true;
 (function () {
 const API = 'https://fortnite-api.com';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const APP_VERSION = '2.2', APP_CODE = 13;   // her yeni APK'da ikisi de artar (APP_CODE = android versionCode)
+const APP_VERSION = '2.3', APP_CODE = 14;   // her yeni APK'da ikisi de artar (APP_CODE = android versionCode)
 const UPDATE_URL = 'https://raw.githubusercontent.com/AhmetSaidDemir/fortnite-magaza/main/update/version.json';
 // GitHub'ın normal adresi ~5 dk önbellekli; API adresi anında güncel. Önce API, olmazsa normal adres.
 async function updJson() {
@@ -260,6 +260,22 @@ function parseSeason(bpHtml, crewHtml, news) {
   out.newsImg = news && news.data && news.data.image || '';
   return out;
 }
+
+const slideNames = html => [...String(html).matchAll(/data-fnui-part="carousel-slide"[^>]*>[\s\S]*?<span>([^<]+)<\/span>/g)]
+  .map(m => m[1].replace(/&#x27;|&#39;/g, "'").replace(/&amp;/g, '&').trim()).filter(n => n.length <= 32 && !/[,!?]/.test(n) && !/V-Papel|Kıyafetler|Takviye|Ayında/i.test(n));
+async function findCosmetics(names, getJson) {
+  const base = 'https://fortnite-api.com/v2/cosmetics/br/search?name=';
+  const one = async (n, tr) => { try { const j = await getJson(base + encodeURIComponent(n) + (tr ? '&language=tr&searchLanguage=tr' : '&language=tr')); return j && j.data; } catch (e) { return null; } };
+  const found = [], misses = [];
+  for (const n of [...new Set(names)]) { const c = (await one(n, true)) || (await one(n, false)); if (c) found.push(c); else misses.push(n); }
+  const season = Math.max(0, ...found.map(c => (c.introduction && c.introduction.backendValue) || 0));
+  for (const n of misses) {                        // "She Wolf Shakira" → "Shakira"; eski sezondan çıkarsa (ör. eski Thor) bu bir tarzdır, atla
+    const w = n.split(' ');
+    for (let k = 1; k < w.length; k++) { const c = (await one(w.slice(k).join(' '), true)) || (await one(w.slice(k).join(' '), false));
+      if (c && (!season || ((c.introduction && c.introduction.backendValue) || 0) >= season)) { found.push(c); break; } }
+  }
+  const seen = new Set(); return found.filter(c => !seen.has(c.id) && seen.add(c.id));
+}
 let seasonCache = null;
 async function season(force) {
   if (!force && seasonCache && Date.now() - seasonCache.at < 3 * 3600e3) return seasonCache;
@@ -269,7 +285,9 @@ async function season(force) {
     fetch('https://www.fortnite.com/fortnite-crew-subscription?lang=tr', { headers: H }).then(r => r.text()).catch(e => { logErr('tayfa', e.message); return ''; }),
     get('https://fortnite-api.com/v2/news/br?language=tr').catch(e => { logErr('haberler', e.message); return null; })
   ]);
-  seasonCache = Object.assign(parseSeason(bp, crew, news), { at: Date.now() });
+  const getJson = u => get(u).catch(() => null);
+  const [bpItems, crewItems] = await Promise.all([findCosmetics(slideNames(bp), getJson), findCosmetics(slideNames(crew), getJson)]);
+  seasonCache = Object.assign(parseSeason(bp, crew, news), { at: Date.now(), bpItems: bpItems.map(shapeCos), crewItems: crewItems.map(shapeCos) });
   return seasonCache;
 }
 

@@ -1,20 +1,20 @@
 {
   "pc": {
-    "version": "0.6.8",
+    "version": "0.6.9",
     "notes": [
-      "Yeni 'Sezon' sekmesi: sezon geri sayımı, Savaş Bileti ve Fortnite Tayfası fiyat/içerikleri, oyun içi haberler",
-      "Takip ettiğin ürün mağazadaysa mağazanın en üstünde kart çıkar"
+      "Sezon sekmesi: Savaş Bileti'nin 8 kostümü ve bu ayın Tayfa paketi artık resimleriyle direkt sekmede (Epic sayfası açılmıyor)",
+      "Kostüme basınca normal detay ekranı açılır"
     ],
-    "bundle": "https://raw.githubusercontent.com/AhmetSaidDemir/fortnite-magaza/main/update/pc-bundle-0.6.8.json",
-    "sha256": "95f516904c0f6bdf27fb6d6f5e8f42188d8417f02e81078b7648bb2eb3e620d7"
+    "bundle": "https://raw.githubusercontent.com/AhmetSaidDemir/fortnite-magaza/main/update/pc-bundle-0.6.9.json",
+    "sha256": "4b73d22e084d0c6400660cf605c009800b1dc87fb365d7eb7d1b4f62ef12bfe4"
   },
   "android": {
-    "version": "2.2",
-    "code": 13,
+    "version": "2.3",
+    "code": 14,
     "apk": "https://github.com/AhmetSaidDemir/fortnite-magaza/raw/main/update/FortniteMagaza.apk",
     "notes": [
-      "Yeni 'Sezon' sekmesi: sezon geri sayımı, Savaş Bileti ve Fortnite Tayfası fiyat/içerikleri, oyun içi haberler",
-      "Takip ettiğin ürün mağazadaysa mağazanın en üstünde kart çıkar"
+      "Sezon sekmesi: Savaş Bileti'nin 8 kostümü ve bu ayın Tayfa paketi artık resimleriyle direkt sekmede (Epic sayfası açılmıyor)",
+      "Kostüme basınca normal detay ekranı açılır"
     ]
   }
 }
